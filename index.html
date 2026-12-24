@@ -134,6 +134,11 @@
     }
     .title { font-size: clamp(26px, 4.8vw, 44px); font-weight: 900; color: #ffd98a; text-shadow: 0 4px 18px rgba(239, 68, 68, 0.55); letter-spacing: 2px; }
     .subtitle { margin-top: 6px; color: #d6c5a9; font-size: 13.5px; max-width: 580px; line-height: 1.45; }
+    .story-box {
+      margin-top: 14px; max-width: 540px; padding: 16px 20px; border-radius: 14px;
+      background: rgba(20, 16, 28, 0.9); border: 1px solid rgba(255, 217, 138, 0.35);
+      color: #f4efe6; font-size: 14.5px; line-height: 1.7; text-align: left;
+    }
     .btn-row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
     .start-btn, .sec-btn {
       transition: transform 0.12s, box-shadow 0.12s, outline 0.12s;
@@ -208,12 +213,13 @@
       background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 217, 138, 0.35);
     }
 
-    /* 보스 2페이즈 경고 배너 */
+    /* 보스 2페이즈 / 방 진입 한 줄 대사 배너 */
     #phase-banner {
-      position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%);
-      font-size: clamp(22px, 4vw, 38px); font-weight: 900; color: #fca5a5;
-      text-shadow: 0 0 24px #dc2626, 0 2px 6px #000;
-      pointer-events: none; z-index: 40; display: none; letter-spacing: 3px;
+      position: fixed; top: 32%; left: 50%; transform: translate(-50%, -50%);
+      font-size: clamp(18px, 3.2vw, 30px); font-weight: 900; color: #fde68a;
+      text-shadow: 0 0 22px rgba(220, 38, 38, 0.85), 0 2px 6px #000;
+      pointer-events: none; z-index: 40; display: none; letter-spacing: 1px;
+      width: max-content; max-width: 86vw; text-align: center; /* 한 줄로 표시 */
     }
 
     body.touch #boss-hud { bottom: auto; top: 12px; width: clamp(180px, calc(100vw - 540px), 440px); }
@@ -272,7 +278,7 @@
   <div id="combo-label">연격 (COMBO)</div>
 </div>
 
-<!-- 보스 2페이즈 배너 -->
+<!-- 보스 2페이즈 / 방 진입 한 줄 대사 배너 -->
 <div id="phase-banner">흑철 각성 · 2페이즈!</div>
 
 <!-- 보스 체력바 -->
@@ -300,6 +306,19 @@
   <div class="rotate-icon">📱</div>
   <h2 style="color:#ffd98a;">가로 모드로 돌려주세요</h2>
   <p style="color:#d6c5a9;font-size:14px;">양손 엄지 터치와 넓은 시야를 위해 가로 화면에서 플레이할 수 있습니다.</p>
+</div>
+
+<!-- 인트로 스토리 화면 (최초 1회, 건너뛰기 가능) -->
+<div class="overlay" id="intro-screen" style="display:none;">
+  <div class="title" style="font-size:28px;">붉은 달의 밤 · 백운사</div>
+  <div class="story-box">
+    백 년 전, 세상의 원한을 봉인했던 <strong>백운사</strong>의 부적이 붉은 달빛 아래 찢어졌다.<br><br>
+    끝나지 않는 밤 속에서 스승의 갓과 퇴마 무기를 이어받은 마지막 <strong>야행 퇴마사</strong>여.<br>
+    다섯 개의 봉인 구역을 돌파해 원흉 <strong>대왕 도깨비 · 흑철</strong>을 다시 가두어라.
+  </div>
+  <div class="btn-row">
+    <button class="start-btn selected" id="intro-skip-btn">시작하기</button>
+  </div>
 </div>
 
 <!-- 타이틀 화면 -->
@@ -366,7 +385,7 @@
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
-// 확장된 전장 크기 (기존 880x540 -> 1320x840)
+// 확장된 전장 크기 (1320x840)
 const ARENA_W = 1320, ARENA_H = 840;
 const BW = 640, BH = 400;
 let camX = 0, camY = 0;
@@ -395,13 +414,14 @@ function checkOrientation() {
 
 // ===== 메타 성장 (localStorage 자동 저장) =====
 const SAVE_KEY = 'yahaengdo_save_v3'; // 기존 혼불 보존을 위해 유지
-let meta = { souls: 0, upg: { hp: 0, dash: 0, atk: 0, revive: 0, soul: 0, tal: 0 } };
+let meta = { souls: 0, upg: { hp: 0, dash: 0, atk: 0, revive: 0, soul: 0, tal: 0 }, introSeen: false };
 try {
   const raw = localStorage.getItem(SAVE_KEY);
   if (raw) {
     const parsed = JSON.parse(raw);
     if (typeof parsed.souls === 'number') meta.souls = parsed.souls;
     if (parsed.upg) meta.upg = Object.assign(meta.upg, parsed.upg);
+    if (parsed.introSeen) meta.introSeen = true;
   }
 } catch {}
 function saveMeta() {
@@ -411,7 +431,6 @@ function saveMeta() {
   document.getElementById('soul-label').textContent = `👻 ${meta.souls}`;
 }
 // 전체 강화 비용: 총 3,105 혼불 (혼불 탐지 보너스 포함 8~10판 목표)
-// hp 950 · dash 245 · atk 1000 · revive 325 · soul 285 · tal 300
 const SHRINE_ITEMS = [
   { id: 'hp', name: '강철 혼백', max: 5, baseCost: 80, step: 55, desc: lv => `최대 체력 +${lv * 15}` },
   { id: 'dash', name: '귀신 걸음', max: 1, baseCost: 245, step: 0, desc: () => `연속 대시 최대 2회!` },
@@ -421,12 +440,31 @@ const SHRINE_ITEMS = [
   { id: 'tal', name: '부적 숙련', max: 3, baseCost: 60, step: 40, desc: lv => `부적 재사용 -${lv * 12}%, 폭발 피해 +${lv * 15}` },
 ];
 
+// 방 진입 한 줄 대사 (스토리 연출)
+const ROOM_LINES = {
+  1: '붉은 달 아래, 백운사의 문이 열렸다.',
+  2: '꺼지지 않는 등불들이 산 자를 부른다.',
+  3: '오염된 수호신. 부적으로 갑주를 깨뜨려라.',
+  4: '붉은 기운이 대웅전에서 뿜어져 나온다.',
+  5: '"백 년 만의 밤이다. 잿더미로 만들어 주마!"',
+};
+
 // ===== 조이패드 메뉴 포커스 상태 =====
 let selectedWeaponIdx = 0;
 let titleFocus = 0; // 0..2: 무기 카드, 3: 출정하기, 4: 사당 강화
 let selectedShrineIdx = 0; // 0..5: 사당 카드, 6: 돌아가기
 let endFocus = 0; // 0: 다시 도전, 1: 사당 강화
 let pauseFocus = 0; // 0: 계속하기, 1: 타이틀로
+
+function closeIntro() {
+  meta.introSeen = true;
+  saveMeta();
+  document.getElementById('intro-screen').style.display = 'none';
+  document.getElementById('title-screen').style.display = 'flex';
+  state = 'title';
+  menuAt = performance.now();
+  updateTitleFocus();
+}
 
 function updateTitleFocus() {
   renderWeapons();
@@ -550,12 +588,12 @@ function ensureAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC) audioCtx = new AC();
   }
-  if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); // iOS는 전화·앱 전환 뒤 'interrupted'가 됨
+  if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
   return audioCtx;
 }
 function playTone(freq, endFreq, dur, type = 'triangle', vol = 0.08) {
   const ac = ensureAudio();
-  if (!ac || ac.state !== 'running') return; // 잠긴 동안 쌓인 소리가 한꺼번에 터지는 것 방지
+  if (!ac || ac.state !== 'running') return;
   const now = ac.currentTime;
   const osc = ac.createOscillator();
   const gain = ac.createGain();
@@ -569,7 +607,7 @@ function playTone(freq, endFreq, dur, type = 'triangle', vol = 0.08) {
 }
 function playNoise(dur = 0.09, vol = 0.07, freq = 1200) {
   const ac = ensureAudio();
-  if (!ac || ac.state !== 'running') return; // 잠긴 동안 쌓인 소리가 한꺼번에 터지는 것 방지
+  if (!ac || ac.state !== 'running') return;
   const len = Math.max(1, Math.floor(ac.sampleRate * dur));
   const buf = ac.createBuffer(1, len, ac.sampleRate);
   const data = buf.getChannelData(0);
@@ -598,11 +636,10 @@ const sfx = {
   revive: () => { playTone(392, 784, 0.3, 'triangle', 0.1); setTimeout(() => playTone(784, 1174, 0.35, 'triangle', 0.09), 150); },
   win: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, f * 1.02, 0.22, 'triangle', 0.07), i * 110)); }
 };
-// 브라우저가 인정하는 모든 입력에서 오디오 잠금 해제 (iOS는 touchstart가 아닌 touchend/click에서 풀림)
 for (const type of ['touchend', 'click', 'keydown']) window.addEventListener(type, ensureAudio, { passive: true, capture: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && audioCtx) ensureAudio(); });
 document.getElementById('mute-btn').onclick = e => {
-  e.currentTarget.blur(); // 이후 Space 대시가 버튼을 누르지 않게
+  e.currentTarget.blur();
   soundMuted = !soundMuted;
   document.getElementById('mute-btn').textContent = soundMuted ? '🔇' : '🔊';
 };
@@ -666,7 +703,7 @@ function renderWeapons() {
 }
 
 // 게임 상태
-let state = 'title'; // title, shrine, play, pause, boon, door, end
+let state = 'title'; // intro, title, shrine, play, pause, boon, door, end
 let room = 1;
 const MAX_ROOM = 5;
 let hitstop = 0;
@@ -687,7 +724,7 @@ const BOONS = [
 ];
 const DUO_BOONS = [
   { id: 'duo_lightning_ice', req: ['lightning', 'ice'], god: '합성 · 뇌신+수신', color: '#a5b4fc', icon: '⚡❄', name: '뇌빙의 술', desc: () => '둔화된 적에게 번개가 튀면 2배 피해 + 0.5초 감전(기절).' },
-  { id: 'duo_fire_wind', req: ['fire', 'wind'], god: '합성 · 화신+풍신', color: '#fdba74', icon: '🔥🌪', name: '화염 선풍', desc: () => '대시할 때 주변 피해가 2배가 되고 화상을 입힙니다.' },
+  { id: 'duo_fire_wind', req: ['fire', 'wind'], god: '합성 · 화신+풍신', color: '#fdba74', icon: '🔥🌪', name: '화염 선풍', desc: () => '대시할 때 주변 피해 2배 + 지나간 자리에 불길을 남깁니다.' },
   { id: 'duo_fire_blood', req: ['fire', 'blood'], god: '합성 · 화신+혈신', color: '#f472b6', icon: '🔥🩸', name: '업화의 피', desc: () => '화상 폭발 범위 +40%, 화상으로 처치 시 체력 8 추가 회복.' },
 ];
 const ALL_BOONS = [...BOONS, ...DUO_BOONS];
@@ -696,8 +733,8 @@ let currentBoonChoices = [];
 let selectedBoonIdx = 0;
 let currentDoorChoices = [];
 let selectedDoorIdx = 0;
-let bonusBoon = false; // '추가 은혜' 문으로 고르는 은혜인지 (고른 뒤 바로 다음 방으로)
-let menuAt = -Infinity; // 선택 화면이 열린 시각: 연타 중 실수 선택 방지
+let bonusBoon = false;
+let menuAt = -Infinity;
 const menuLocked = (ms = 400) => performance.now() - menuAt < ms;
 
 // 플레이어
@@ -722,7 +759,8 @@ let particles = [];
 let slashes = [];
 let floats = [];
 let telegraphs = [];
-let pillars = []; // 부서지는 석등/기둥(엄폐물)
+let pillars = [];
+let fireZones = []; // 화염 선풍 불길 장판
 
 // 입력 상태
 const keys = {};
@@ -877,7 +915,7 @@ function showBanner(text, dur = 1.6) {
   bannerTimer = dur;
 }
 
-// 원한 등롱 방별 다양한 배치 프리셋 (확장된 맵 기준)
+// 원한 등롱 방별 다양한 배치 프리셋
 const LANTERN_SPOTS = {
   2: [[-420, -260], [420, -260], [-200, 270]],
   3: [[-520, -290], [520, 250]],
@@ -913,6 +951,7 @@ function spawnRoom(r) {
   projectiles = [];
   slashes = [];
   telegraphs = [];
+  fireZones = [];
   spawnPillars(r);
   player.x = 0; player.y = 110;
   camX = player.x; camY = player.y;
@@ -950,6 +989,7 @@ function spawnRoom(r) {
     document.getElementById('boss-fill').style.width = '100%';
     sfx.boss();
   }
+  if (ROOM_LINES[r]) showBanner(ROOM_LINES[r], r === 5 ? 2.2 : 1.8);
 }
 
 function spawnEnemy(type, x, y, hpMult = 1) {
@@ -958,7 +998,8 @@ function spawnEnemy(type, x, y, hpMult = 1) {
     enemies.push({ type, x, y, r: 18, hp, maxHp: hp, speed: 94, cd: 0.7, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 6 });
   } else if (type === 'eye') {
     const hp = Math.round(44 * hpMult);
-    enemies.push({ type, x, y, r: 16, hp, maxHp: hp, speed: 62, cd: 1.5, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 7 });
+    // v7 밸런스: 발사 간격 2.05 -> 2.75초로 완화, 사거리 제한(430px) 적용
+    enemies.push({ type, x, y, r: 16, hp, maxHp: hp, speed: 62, cd: 2.0, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 7 });
   } else if (type === 'lantern') {
     const hp = Math.round(38 * hpMult);
     enemies.push({ type, x, y, r: 16, hp, maxHp: hp, speed: 142, cd: 0, fuse: -1, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 8 });
@@ -1112,7 +1153,7 @@ function triggerMarkExplosion(e) {
 }
 
 function damageEnemy(e, dmg, ang, kb, canDetonate = false) {
-  const marked = e.mark > 0; // 폭발로 낙인이 사라지는 그 타격에도 방어 해제·추가 피해 적용
+  const marked = e.mark > 0;
   if (canDetonate && marked) {
     triggerMarkExplosion(e);
   }
@@ -1278,8 +1319,8 @@ function endGame(win) {
   if (win) sfx.win();
   document.getElementById('end-title').textContent = win ? '대왕 도깨비 토벌 완료!' : '혼백이 흩어졌습니다...';
   document.getElementById('end-desc').textContent = win
-    ? `${currentWeapon().name}으로 ${MAX_ROOM}개의 방을 돌파했습니다! 이번 판 획득 혼불: +${runSouls}`
-    : `${room}번째 방에서 쓰러졌습니다. 획득 혼불: +${runSouls} (사당에서 영구 강화 가능!)`;
+    ? `"나를 가둬도… 밤은 다시 온다." · ${currentWeapon().name}으로 5방 돌파! 획득 혼불: +${runSouls}`
+    : `${room}번째 방에서 쓰러졌습니다. 스승의 불씨가 사당에서 기다립니다. (획득 혼불: +${runSouls})`;
   document.getElementById('end-screen').style.display = 'flex';
   updateEndFocus();
 }
@@ -1294,6 +1335,7 @@ function resetGame() {
   player.atkCd = player.specCd = player.talCd = 0;
   player.dashTime = player.invuln = player.comboTimer = player.combo = player.hurtFlash = 0;
   player.afterimages = [];
+  fireZones = [];
   hitstop = shake = comboCount = comboDecay = runSouls = bannerTimer = 0;
   document.getElementById('phase-banner').style.display = 'none';
   player.boons.clear();
@@ -1315,6 +1357,7 @@ async function goFullscreen() {
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
   try { await screen.orientation.lock('landscape'); } catch {}
 }
+document.getElementById('intro-skip-btn').onclick = () => { ensureAudio(); closeIntro(); };
 for (const id of ['start-btn', 'restart-btn']) {
   document.getElementById(id).onclick = () => { ensureAudio(); goFullscreen(); resetGame(); };
 }
@@ -1354,6 +1397,8 @@ function loop(now) {
 
     if (pressed(0) || pressed(2) || pressed(3) || pressed(1) || pressed(5) || pressed(9)) setInputMode('pad');
     if (portraitBlocked) {
+    } else if (state === 'intro') {
+      if (!menuLocked(250) && (pressed(0) || pressed(9))) { ensureAudio(); closeIntro(); }
     } else if (state === 'title') {
       if (titleFocus < 3) {
         if (leftP) { titleFocus = (titleFocus + 2) % 3; selectedWeaponIdx = titleFocus; updateTitleFocus(); }
@@ -1378,7 +1423,7 @@ function loop(now) {
         if (upP && selectedShrineIdx >= 3) { selectedShrineIdx -= 3; renderShrine(); }
         if (downP) {
           if (selectedShrineIdx < 3) selectedShrineIdx += 3;
-          else selectedShrineIdx = 6; // 하단 '돌아가기' 버튼으로 이동
+          else selectedShrineIdx = 6;
           renderShrine();
         }
       } else {
@@ -1474,6 +1519,12 @@ function update(dt, padMove) {
   if (player.dashTime > 0) {
     player.dashTime -= dt;
     player.afterimages.push({ x: player.x, y: player.y, angle: player.angle, life: 0.2 });
+    // v7: 화염 선풍 고유 효과 - 대시 경로에 불길 남기기
+    // 이동 거리 26px마다 하나씩: 화면 주사율(60/120Hz)과 무관하게 같은 개수
+    const lastFz = fireZones[fireZones.length - 1];
+    if (boonLv('duo_fire_wind') > 0 && (!lastFz || Math.hypot(player.x - lastFz.x, player.y - lastFz.y) >= 26)) {
+      fireZones.push({ x: player.x, y: player.y, r: 34, life: 1.8, maxLife: 1.8 });
+    }
     player.x += player.dashDx * 640 * dt;
     player.y += player.dashDy * 640 * dt;
   } else {
@@ -1499,6 +1550,19 @@ function update(dt, padMove) {
   camY = Math.max(-maxCamY, Math.min(maxCamY, camY));
 
   for (const p of pillars) { if (p.hurt > 0) p.hurt -= dt; }
+
+  // 화염 선풍 불길 장판 업데이트
+  for (let i = fireZones.length - 1; i >= 0; i--) {
+    fireZones[i].life -= dt;
+    if (fireZones[i].life <= 0) fireZones.splice(i, 1);
+  }
+  for (const e of enemies) { // 장판이 겹쳐도 피해는 초당 24로 한 번만
+    if (e.hp > 0 && fireZones.some(fz => Math.hypot(e.x - fz.x, e.y - fz.y) <= fz.r + e.r)) {
+      e.hp -= 24 * dt;
+      e.burn = 2.0;
+      if (e.hp <= 0) e.burnKill = true;
+    }
+  }
 
   // 예고 장판
   for (let i = telegraphs.length - 1; i >= 0; i--) {
@@ -1593,10 +1657,11 @@ function update(dt, padMove) {
     } else if (e.type === 'eye') {
       if (d < 160) { e.x -= (dx / d) * e.speed * dt; e.y -= (dy / d) * e.speed * dt; }
       else if (d > 260) { e.x += (dx / d) * e.speed * dt; e.y += (dy / d) * e.speed * dt; }
-      if (e.cd <= 0) {
+      // v7 밸런스: 외눈 사거리 제한(430px 이내에서만 발사) + 쿨다운 2.75초
+      if (e.cd <= 0 && d <= 430) {
         const a = Math.atan2(dy, dx);
-        projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 235, vy: Math.sin(a) * 235, r: 8, dmg: 12, life: 3, color: '#fb7185' });
-        e.cd = 2.05;
+        projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 225, vy: Math.sin(a) * 225, r: 8, dmg: 12, life: 2.2, color: '#fb7185' });
+        e.cd = 2.75;
       }
     } else {
       // 보스: 대왕 도깨비 (체력 1500, 2페이즈 각성 + 지옥불 십자진)
@@ -1605,7 +1670,7 @@ function update(dt, padMove) {
         e.speed = 104;
         sfx.boss();
         shake = 14;
-        showBanner('흑철 각성 · 2페이즈!', 1.8);
+        showBanner('"크하하! 지옥불을 맛보아라!" (2페이즈)', 2.0);
         document.getElementById('boss-name').textContent = '대왕 도깨비 · 흑철 (각성)';
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2;
@@ -1634,7 +1699,6 @@ function update(dt, padMove) {
           for (const [ox, oy] of dirs) {
             telegraphs.push({ x: player.x + ox, y: player.y + oy, r: 54, t: 0.72, maxT: 0.72, dmg: 18 });
           }
-          // 십자가 터지고 0.4초 뒤 중앙 폭발: 제자리에 서서 피하는 것 방지
           telegraphs.push({ x: player.x, y: player.y, r: 54, t: 1.12, maxT: 1.12, dmg: 18 });
           if (enemies.filter(en => en.type === 'lantern').length < 2) {
             spawnEnemy('lantern', e.x + (Math.random() > 0.5 ? 90 : -90), e.y + 40);
@@ -1722,7 +1786,6 @@ function drawPlayer(x, y, ang, alpha = 1, isGhost = false) {
   if (!isGhost) {
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath(); ctx.ellipse(0, 14, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
-    // 발밑 대시 충전 인디케이터
     const total = player.maxDashCharges;
     for (let i = 0; i < total; i++) {
       const dx = (i - (total - 1) / 2) * 12;
@@ -1834,10 +1897,10 @@ function drawEnemy(e) {
   }
 }
 
-// 화면 밖 적의 방향을 가장자리 화살표로 표시 (맵이 화면보다 넓을 때)
+// 화면 밖 적의 방향을 가장자리 화살표로 표시
 function drawOffscreenArrows() {
   if (state !== 'play' && state !== 'pause') return;
-  const L = 26, R = W - 26, T = 100, B = H - 26; // 위쪽은 HUD를 피함
+  const L = 26, R = W - 26, T = 100, B = H - 26;
   const px = (player.x - camX) * viewScale + W / 2, py = (player.y - camY) * viewScale + H / 2;
   for (const e of enemies) {
     const sx = (e.x - camX) * viewScale + W / 2, sy = (e.y - camY) * viewScale + H / 2;
@@ -1867,7 +1930,7 @@ function draw() {
   ctx.scale(viewScale, viewScale);
   ctx.translate(-camX, -camY);
 
-  // 확장된 폐사찰 석조 바닥 (1320 x 840)
+  // 폐사찰 석조 바닥 (1320 x 840)
   const hw = ARENA_W / 2, hh = ARENA_H / 2;
   ctx.fillStyle = '#191724';
   ctx.strokeStyle = '#4c385e';
@@ -1898,6 +1961,20 @@ function draw() {
     ctx.beginPath(); ctx.arc(lx, ly, pulse, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fca5a5';
     ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 화염 선풍 불길 장판
+  for (const fz of fireZones) {
+    const a = Math.max(0, fz.life / fz.maxLife);
+    ctx.save();
+    ctx.globalAlpha = a * 0.6;
+    const g = ctx.createRadialGradient(fz.x, fz.y, 4, fz.x, fz.y, fz.r);
+    g.addColorStop(0, '#fef08a');
+    g.addColorStop(0.5, '#f97316');
+    g.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(fz.x, fz.y, fz.r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   // 부서지는 석등/기둥(엄폐물)
@@ -1969,7 +2046,14 @@ function draw() {
 }
 
 saveMeta();
-updateTitleFocus();
+if (!meta.introSeen) {
+  state = 'intro';
+  menuAt = performance.now();
+  document.getElementById('title-screen').style.display = 'none';
+  document.getElementById('intro-screen').style.display = 'flex';
+} else {
+  updateTitleFocus();
+}
 resize();
 requestAnimationFrame(loop);
 
