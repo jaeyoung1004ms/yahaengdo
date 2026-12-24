@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "야행도: 귀신 베는 밤",
+  "short_name": "야행도",
+  "description": "3연격과 무적 대시로 요괴를 베는 액션 로그라이크",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0d0c12",
+  "theme_color": "#0d0c12",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>야행도: 귀신 베는 밤</title>
+  <meta name="description" content="3연격과 무적 대시로 요괴를 베는 액션 로그라이크" />
+  <meta name="theme-color" content="#0d0c12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="야행도" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0d0c12; color: #f4efe6;
+      font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+      touch-action: none; overscroll-behavior: none;
+    }
+    canvas { display: block; position: fixed; left: 0; top: 0; }
+
+    /* 상단 HUD */
+    #hud {
+      position: fixed; top: max(10px, env(safe-area-inset-top, 0px));
+      left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10;
+    }
+    .hud-box {
+      background: rgba(15, 13, 22, 0.72);
+      border: 1px solid rgba(226, 179, 94, 0.35);
+      border-radius: 10px; padding: 8px 14px;
+      backdrop-filter: blur(4px);
+    }
+    .hp-bar-wrap { width: 180px; height: 14px; background: #2a1820; border-radius: 7px; overflow: hidden; margin-top: 4px; border: 1px solid #5e2a35; }
+    .hp-bar-fill { height: 100%; background: linear-gradient(90deg, #b91c1c, #ef4444); width: 100%; transition: width 0.12s; }
+    .hud-sub { font-size: 12px; color: #d6c5a9; margin-top: 4px; display: flex; gap: 10px; }
+    #input-badge {
+      font-size: 12px; font-weight: 700; color: #ffd98a;
+      background: rgba(25, 20, 35, 0.85); border: 1px solid rgba(255, 217, 138, 0.45);
+      padding: 5px 10px; border-radius: 999px;
+    }
+
+    /* 보스 체력바 */
+    #boss-hud {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      width: min(440px, 60vw); display: none; pointer-events: none; z-index: 10;
+      text-align: center;
+    }
+    #boss-name { font-size: 14px; font-weight: 800; color: #fca5a5; text-shadow: 0 2px 6px #000; margin-bottom: 4px; letter-spacing: 1px; }
+    .boss-bar-wrap { width: 100%; height: 16px; background: #200d14; border: 1.5px solid #dc2626; border-radius: 8px; overflow: hidden; }
+    .boss-bar-fill { height: 100%; background: linear-gradient(90deg, #7f1d1d, #ef4444, #f97316); width: 100%; transition: width 0.1s; }
+
+    /* 하단 컨트롤 안내 (데스크톱/패드) */
+    #ctrl-guide {
+      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+      font-size: 12px; color: rgba(244, 239, 230, 0.7);
+      background: rgba(10, 9, 15, 0.65); padding: 4px 12px; border-radius: 999px;
+      pointer-events: none; z-index: 9; white-space: nowrap;
+    }
+
+    /* 모바일 터치 컨트롤 */
+    #touch-controls {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20; display: none;
+    }
+    #joy-zone {
+      position: fixed; left: 0; bottom: 0; width: 42vw; height: 65vh;
+      pointer-events: auto;
+    }
+    #joy-base {
+      position: fixed; left: 52px; bottom: 44px; width: 112px; height: 112px;
+      border-radius: 50%; background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(255, 217, 138, 0.35);
+      transform: translate(-50%, -50%); display: none; pointer-events: none;
+    }
+    #joy-stick {
+      position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+      border-radius: 50%; background: rgba(255, 217, 138, 0.55);
+      border: 2px solid #ffe8b3; transform: translate(-50%, -50%);
+    }
+    #btn-cluster {
+      position: fixed; right: max(24px, env(safe-area-inset-right, 0px)); bottom: max(26px, env(safe-area-inset-bottom, 0px)); width: 200px; height: 170px;
+      pointer-events: none;
+    }
+    .t-btn {
+      position: absolute; border-radius: 50%; pointer-events: auto;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      backdrop-filter: blur(3px);
+      transition: transform 0.06s, filter 0.06s;
+    }
+    .t-btn:active, .t-btn.active { transform: scale(0.9); filter: brightness(1.35); }
+    #btn-atk { width: 76px; height: 76px; right: 10px; bottom: 18px; background: rgba(220, 38, 38, 0.55); border-color: rgba(252, 165, 165, 0.75); font-size: 16px; }
+    #btn-dash { width: 64px; height: 64px; right: 98px; bottom: 10px; background: rgba(59, 130, 246, 0.52); border-color: rgba(147, 197, 253, 0.75); font-size: 14px; }
+    #btn-spec { width: 64px; height: 64px; right: 22px; bottom: 104px; background: rgba(217, 119, 6, 0.55); border-color: rgba(253, 224, 71, 0.75); font-size: 14px; }
+    #btn-talisman { width: 56px; height: 56px; right: 108px; bottom: 84px; background: rgba(124, 58, 237, 0.55); border-color: rgba(216, 180, 254, 0.75); font-size: 13px; }
+    .cd-text { font-size: 10px; color: #fde68a; margin-top: 1px; }
+
+    /* 가로 모드 유도 오버레이 */
+    #rotate-overlay {
+      position: fixed; inset: 0; background: #0d0c12; z-index: 100;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; gap: 16px;
+    }
+    .rotate-icon { font-size: 52px; animation: tilt 1.6s ease-in-out infinite; }
+    @keyframes tilt { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-90deg); } }
+
+    /* 모달 (타이틀 / 은혜 선택 / 결과) */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(9, 8, 14, 0.82);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 50; padding: 20px; text-align: center;
+    }
+    .title { font-size: clamp(28px, 5vw, 48px); font-weight: 900; color: #ffd98a; text-shadow: 0 4px 18px rgba(239, 68, 68, 0.5); letter-spacing: 2px; }
+    .subtitle { margin-top: 8px; color: #d6c5a9; font-size: 14px; max-width: 520px; line-height: 1.5; }
+    .start-btn {
+      margin-top: 22px; padding: 13px 34px; font-size: 17px; font-weight: 800;
+      color: #16101c; background: linear-gradient(135deg, #fde68a, #f59e0b);
+      border: none; border-radius: 10px; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(245, 158, 11, 0.35);
+    }
+    .boon-grid {
+      display: flex; gap: 14px; margin-top: 20px; flex-wrap: wrap; justify-content: center;
+      max-width: 820px;
+    }
+    .boon-card {
+      width: 220px; background: linear-gradient(160deg, #1d1828, #120f1a);
+      border: 2px solid rgba(255, 217, 138, 0.35); border-radius: 14px;
+      padding: 16px; text-align: left; cursor: pointer;
+      transition: transform 0.12s, border-color 0.12s;
+    }
+    .boon-card:hover, .boon-card.selected {
+      transform: translateY(-4px); border-color: #ffd98a;
+      box-shadow: 0 0 22px rgba(255, 217, 138, 0.3);
+    }
+    .boon-god { font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+    .boon-name { font-size: 18px; font-weight: 900; margin: 4px 0 8px; color: #fff; }
+    .boon-desc { font-size: 13px; color: #d1c7b7; line-height: 1.45; }
+
+    /* 터치 모드: 보스 체력바를 위로 올려 버튼·조이스틱과 겹치지 않게 */
+    body.touch #boss-hud { bottom: auto; top: 12px; width: clamp(180px, calc(100vw - 540px), 440px); }
+    /* 낮은 화면(휴대폰 가로): 은혜 카드 3장이 한 줄에 들어오게 */
+    @media (max-height: 480px) {
+      .overlay { padding: 10px max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px)); }
+      .boon-grid { flex-wrap: nowrap; gap: 10px; margin-top: 12px; width: 100%; }
+      .boon-card { flex: 1 1 0; width: auto; min-width: 0; padding: 12px; }
+      .boon-name { font-size: 16px; margin: 3px 0 5px; }
+      .boon-desc { font-size: 12px; }
+      .start-btn { margin-top: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<!-- 상단 HUD -->
+<div id="hud">
+  <div class="hud-box">
+    <div style="font-size:13px;font-weight:800;color:#ffe8b3;">퇴마사 · <span id="room-label">1 / 3 방</span></div>
+    <div class="hp-bar-wrap"><div class="hp-bar-fill" id="hp-fill"></div></div>
+    <div class="hud-sub">
+      <span id="hp-text">100 / 100</span>
+      <span id="boon-icons"></span>
+    </div>
+  </div>
+  <div id="input-badge">입력: 키보드 + 마우스</div>
+</div>
+
+<!-- 보스 체력바 -->
+<div id="boss-hud">
+  <div id="boss-name">대왕 도깨비 · 흑철</div>
+  <div class="boss-bar-wrap"><div class="boss-bar-fill" id="boss-fill"></div></div>
+</div>
+
+<div id="ctrl-guide">WASD 이동 · 좌클릭 3연격 · 우클릭 신격 · Space 대시 · Q 부적</div>
+
+<!-- 모바일 터치 컨트롤 -->
+<div id="touch-controls">
+  <div id="joy-zone"></div>
+  <div id="joy-base"><div id="joy-stick"></div></div>
+  <div id="btn-cluster">
+    <div class="t-btn" id="btn-atk">베기</div>
+    <div class="t-btn" id="btn-dash">대시<span class="cd-text" id="cd-dash"></span></div>
+    <div class="t-btn" id="btn-spec">신격<span class="cd-text" id="cd-spec"></span></div>
+    <div class="t-btn" id="btn-talisman">부적<span class="cd-text" id="cd-tal"></span></div>
+  </div>
+</div>
+
+<!-- 세로 모드 회전 안내 -->
+<div id="rotate-overlay">
+  <div class="rotate-icon">📱</div>
+  <h2 style="color:#ffd98a;">가로 모드로 돌려주세요</h2>
+  <p style="color:#d6c5a9;font-size:14px;">양손 엄지 터치와 넓은 시야를 위해 가로 화면에서 플레이할 수 있습니다.</p>
+</div>
+
+<!-- 타이틀 화면 -->
+<div class="overlay" id="title-screen">
+  <div class="title">야행도: 귀신 베는 밤</div>
+  <div class="subtitle">키보드+마우스 · 조이패드 · 모바일 터치(가로 모드)를 모두 지원합니다.<br>3연격과 무적 대시로 요괴를 베어내고 신령의 은혜를 선택하세요.</div>
+  <button class="start-btn" id="start-btn">출정하기</button>
+  <div class="subtitle" style="font-size:12px;opacity:.75;">조이패드는 A 또는 Start로 시작</div>
+</div>
+
+<!-- 은혜 선택 화면 -->
+<div class="overlay" id="boon-screen" style="display:none;">
+  <div class="title" style="font-size:28px;">신령의 은혜</div>
+  <div class="subtitle">하나를 선택해 환도에 깃들게 하세요 (터치 / 클릭 / 패드 좌우 + A)</div>
+  <div class="boon-grid" id="boon-grid"></div>
+</div>
+
+<!-- 결과 화면 -->
+<div class="overlay" id="end-screen" style="display:none;">
+  <div class="title" id="end-title">토벌 완료</div>
+  <div class="subtitle" id="end-desc"></div>
+  <button class="start-btn" id="restart-btn">다시 도전</button>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let W = window.innerWidth, H = window.innerHeight;
+let portraitBlocked = false;
+let dpr = 1, viewScale = 1;
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  viewScale = Math.min(1, W / 900, H / 560); // 작은 화면에서도 전장 전체가 보이게 축소
+  checkOrientation();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+
+// 모바일 감지 & 가로 모드 체크
+const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+function checkOrientation() {
+  const rotateEl = document.getElementById('rotate-overlay');
+  portraitBlocked = isTouchDevice && window.innerHeight > window.innerWidth;
+  rotateEl.style.display = portraitBlocked ? 'flex' : 'none';
+}
+
+// 입력 모드 관리
+let inputMode = isTouchDevice ? 'touch' : 'kbm';
+function setInputMode(mode) {
+  if (inputMode === mode) return;
+  inputMode = mode;
+  document.body.classList.toggle('touch', mode === 'touch');
+  const badge = document.getElementById('input-badge');
+  const guide = document.getElementById('ctrl-guide');
+  const touchUI = document.getElementById('touch-controls');
+  if (mode === 'touch') {
+    badge.textContent = '입력: 모바일 터치';
+    guide.style.display = 'none';
+    touchUI.style.display = 'block';
+  } else if (mode === 'pad') {
+    badge.textContent = '입력: 조이패드';
+    guide.style.display = 'block';
+    guide.textContent = 'L스틱 이동 · X 3연격 · Y 신격 · A 대시 · B/RB 부적';
+    touchUI.style.display = 'none';
+  } else {
+    badge.textContent = '입력: 키보드 + 마우스';
+    guide.style.display = 'block';
+    guide.textContent = 'WASD 이동 · 좌클릭 3연격 · 우클릭 신격 · Space 대시 · Q 부적';
+    touchUI.style.display = 'none';
+  }
+}
+if (isTouchDevice) {
+  document.body.classList.add('touch');
+  document.getElementById('touch-controls').style.display = 'block';
+  document.getElementById('ctrl-guide').style.display = 'none';
+  document.getElementById('input-badge').textContent = '입력: 모바일 터치';
+}
+
+// 게임 상태
+let state = 'title'; // title, play, boon, end
+let room = 1;
+const MAX_ROOM = 3;
+let hitstop = 0;
+let shake = 0;
+let time = 0;
+
+// 신령의 은혜 데이터
+const BOONS = [
+  { id: 'lightning', god: '뇌신 (雷神)', color: '#60a5fa', icon: '⚡', name: '연쇄 번개', desc: '공격 적중 시 주변 요괴에게 14 번개 피해가 튑니다.' },
+  { id: 'fire', god: '화신 (火神)', color: '#fb923c', icon: '🔥', name: '도깨비불', desc: '적을 베면 화상 피해를 주고, 쓰러질 때 폭발합니다.' },
+  { id: 'wind', god: '풍신 (風神)', color: '#34d399', icon: '🌪', name: '칼바람', desc: '이동·공격 속도가 빨라지고 대시 후 칼바람이 남습니다.' },
+  { id: 'ice', god: '수신 (水神)', color: '#67e8f9', icon: '❄', name: '서리 기운', desc: '맞은 요괴가 2초간 느려지고 받는 피해가 증가합니다.' },
+  { id: 'blood', god: '혈신 (血神)', color: '#f87171', icon: '🩸', name: '흡혈의 검', desc: '요괴를 처치할 때마다 체력을 8 회복합니다.' },
+];
+let currentBoonChoices = [];
+let selectedBoonIdx = 0;
+
+// 플레이어
+const player = {
+  x: 0, y: 0, vx: 0, vy: 0, r: 16,
+  hp: 100, maxHp: 100,
+  angle: 0,
+  combo: 0, comboTimer: 0, atkCd: 0,
+  specCd: 0, dashCd: 0, dashTime: 0, dashDx: 0, dashDy: 0,
+  talCd: 0, invuln: 0,
+  boons: new Set()
+};
+
+let enemies = [];
+let projectiles = [];
+let particles = [];
+let slashes = [];
+let floats = [];
+
+// 입력 상태
+const keys = {};
+const mouse = { x: W / 2, y: H / 2 };
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (state === 'play' && ['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+  if (['KeyW','KeyA','KeyS','KeyD','Space','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) setInputMode('kbm');
+  if (state === 'play' && !portraitBlocked) {
+    if (e.code === 'Space') doDash();
+    if (e.code === 'KeyQ' || e.code === 'KeyE') doTalisman();
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); // 창 전환 시 키 눌림 고정 방지
+// 터치 뒤에 브라우저가 만들어내는 가짜 마우스 이벤트를 걸러 터치 버튼이 사라지지 않게 함
+let lastTouchAt = -Infinity;
+const isFakeMouse = () => performance.now() - lastTouchAt < 1000;
+for (const type of ['touchstart', 'touchend']) {
+  window.addEventListener(type, () => { lastTouchAt = performance.now(); setInputMode('touch'); }, { passive: true, capture: true });
+}
+window.addEventListener('mousemove', e => {
+  if (isFakeMouse()) return;
+  mouse.x = e.clientX; mouse.y = e.clientY;
+});
+canvas.addEventListener('mousedown', e => {
+  if (isFakeMouse()) return;
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  setInputMode('kbm');
+  if (state !== 'play') return;
+  if (e.button === 0) doAttack();
+  if (e.button === 2) doSpecial();
+});
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+// 모바일 터치 조이스틱
+const joyZone = document.getElementById('joy-zone');
+const joyBase = document.getElementById('joy-base');
+const joyStick = document.getElementById('joy-stick');
+let joyTouchId = null;
+let joyOrigin = { x: 0, y: 0 };
+let joyVec = { x: 0, y: 0 };
+
+joyZone.addEventListener('touchstart', e => {
+  e.preventDefault();
+  setInputMode('touch');
+  if (joyTouchId !== null) return;
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  joyOrigin = { x: t.clientX, y: t.clientY };
+  joyBase.style.left = t.clientX + 'px';
+  joyBase.style.top = t.clientY + 'px';
+  joyBase.style.display = 'block';
+  joyVec = { x: 0, y: 0 };
+}, { passive: false });
+
+joyZone.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      const dx = t.clientX - joyOrigin.x;
+      const dy = t.clientY - joyOrigin.y;
+      const maxR = 46;
+      const d = Math.hypot(dx, dy);
+      const clamped = Math.min(d, maxR);
+      const ang = Math.atan2(dy, dx);
+      joyStick.style.left = (50 + Math.cos(ang) * clamped * (50 / maxR) * 0.85) + '%';
+      joyStick.style.top = (50 + Math.sin(ang) * clamped * (50 / maxR) * 0.85) + '%';
+      joyVec.x = d > 6 ? Math.cos(ang) * (clamped / maxR) : 0;
+      joyVec.y = d > 6 ? Math.sin(ang) * (clamped / maxR) : 0;
+    }
+  }
+}, { passive: false });
+
+function endJoy(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      joyTouchId = null;
+      joyVec = { x: 0, y: 0 };
+      joyBase.style.display = 'none';
+      joyStick.style.left = '50%';
+      joyStick.style.top = '50%';
+    }
+  }
+}
+joyZone.addEventListener('touchend', endJoy);
+joyZone.addEventListener('touchcancel', endJoy);
+
+function bindTouchBtn(id, fn) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e => {
+    e.preventDefault();
+    setInputMode('touch');
+    el.classList.add('active');
+    if (state === 'play') fn();
+  }, { passive: false });
+  el.addEventListener('touchend', () => el.classList.remove('active'));
+  el.addEventListener('touchcancel', () => el.classList.remove('active'));
+}
+bindTouchBtn('btn-atk', doAttack);
+bindTouchBtn('btn-spec', doSpecial);
+bindTouchBtn('btn-dash', doDash);
+bindTouchBtn('btn-talisman', doTalisman);
+
+// 게임패드
+let prevPadBtns = {};
+// 연결된 첫 패드를 찾음 (0번 슬롯이 비어 있는 기기 대응, 표준 배열 우선)
+function getPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  return pads.find(p => p.mapping === 'standard') || pads[0] || null;
+}
+function vibrate(ms = 40, mag = 0.5) {
+  const gp = getPad();
+  if (gp?.vibrationActuator) {
+    gp.vibrationActuator.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: mag, weakMagnitude: mag * 0.6 })?.catch(() => {});
+  }
+}
+
+// 마우스 조준: 화면 중앙이 아니라 캐릭터 위치 기준
+function mouseAimAngle() {
+  return Math.atan2((mouse.y - H / 2) / viewScale - player.y, (mouse.x - W / 2) / viewScale - player.x);
+}
+
+function autoAimAngle(fallback) {
+  let best = null, bestD = 320;
+  for (const e of enemies) {
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best ? Math.atan2(best.y - player.y, best.x - player.x) : fallback;
+}
+
+function spawnRoom(r) {
+  room = r;
+  enemies = [];
+  projectiles = [];
+  slashes = [];
+  player.x = 0; player.y = 0;
+  document.getElementById('room-label').textContent = `${room} / ${MAX_ROOM} 방`;
+  const bossHud = document.getElementById('boss-hud');
+
+  if (r === 1) {
+    bossHud.style.display = 'none';
+    for (let i = 0; i < 4; i++) spawnEnemy('yacha', (i % 2 ? 1 : -1) * 260, (i < 2 ? -1 : 1) * 140);
+    spawnEnemy('eye', 0, -210);
+  } else if (r === 2) {
+    bossHud.style.display = 'none';
+    for (let i = 0; i < 5; i++) spawnEnemy('yacha', Math.cos(i * 1.25) * 280, Math.sin(i * 1.25) * 180);
+    spawnEnemy('eye', -280, -150);
+    spawnEnemy('eye', 280, 150);
+  } else {
+    bossHud.style.display = 'block';
+    spawnEnemy('boss', 0, -180);
+    document.getElementById('boss-fill').style.width = '100%';
+  }
+}
+
+function spawnEnemy(type, x, y) {
+  if (type === 'yacha') {
+    enemies.push({ type, x, y, r: 18, hp: 58, maxHp: 58, speed: 92, cd: 0.6, tele: 0, burn: 0, slow: 0, mark: 0 });
+  } else if (type === 'eye') {
+    enemies.push({ type, x, y, r: 16, hp: 42, maxHp: 42, speed: 60, cd: 1.4, tele: 0, burn: 0, slow: 0, mark: 0 });
+  } else {
+    enemies.push({ type, x, y, r: 34, hp: 420, maxHp: 420, speed: 78, cd: 1.2, tele: 0, pattern: 0, burn: 0, slow: 0, mark: 0 });
+  }
+}
+
+function doAttack() {
+  if (player.atkCd > 0) return;
+  const spdBonus = player.boons.has('wind') ? 0.78 : 1;
+  player.combo = player.comboTimer > 0 ? (player.combo % 3) + 1 : 1;
+  player.comboTimer = 0.7;
+  player.atkCd = (player.combo === 3 ? 0.34 : 0.21) * spdBonus;
+
+  const ang = inputMode === 'kbm'
+    ? mouseAimAngle()
+    : autoAimAngle(player.angle);
+  player.angle = ang;
+
+  const range = player.combo === 3 ? 98 : 82;
+  const arc = player.combo === 3 ? 1.05 : 1.35;
+  const dmg = player.combo === 3 ? 32 : 20;
+
+  // 전진감
+  player.x += Math.cos(ang) * (player.combo === 3 ? 22 : 10);
+  player.y += Math.sin(ang) * (player.combo === 3 ? 22 : 10);
+
+  slashes.push({ x: player.x, y: player.y, ang, r: range, arc, life: 0.16, maxLife: 0.16, color: player.combo === 3 ? '#ffd98a' : '#fef2f2' });
+
+  let hitAny = false;
+  for (const e of enemies) {
+    const dx = e.x - player.x, dy = e.y - player.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= range + e.r) {
+      let diff = Math.abs(Math.atan2(dy, dx) - ang);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      if (diff <= arc / 2 + 0.35) {
+        damageEnemy(e, dmg, ang, player.combo === 3 ? 24 : 10);
+        hitAny = true;
+      }
+    }
+  }
+  if (hitAny) {
+    hitstop = player.combo === 3 ? 0.055 : 0.028;
+    shake = player.combo === 3 ? 8 : 4;
+    vibrate(player.combo === 3 ? 70 : 35, 0.55);
+  }
+}
+
+function doSpecial() {
+  if (player.specCd > 0) return;
+  player.specCd = player.boons.has('wind') ? 1.8 : 2.3;
+  slashes.push({ x: player.x, y: player.y, ang: 0, r: 120, arc: Math.PI * 2, life: 0.25, maxLife: 0.25, color: '#fbbf24' });
+  let hitAny = false;
+  for (const e of enemies) {
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d <= 120 + e.r) {
+      damageEnemy(e, 38, Math.atan2(e.y - player.y, e.x - player.x), 28);
+      hitAny = true;
+    }
+  }
+  shake = hitAny ? 10 : 5;
+  if (hitAny) { hitstop = 0.05; vibrate(90, 0.8); }
+}
+
+function doDash() {
+  if (player.dashCd > 0) return;
+  player.dashCd = 0.65;
+  player.dashTime = 0.16;
+  player.invuln = 0.24;
+  player.dashDx = Math.cos(player.angle);
+  player.dashDy = Math.sin(player.angle);
+  for (let i = 0; i < 8; i++) spawnParticle(player.x, player.y, '#93c5fd', 3);
+  if (player.boons.has('wind')) {
+    for (const e of enemies) {
+      if (Math.hypot(e.x - player.x, e.y - player.y) < 110) {
+        damageEnemy(e, 14, player.angle, 8);
+      }
+    }
+  }
+}
+
+function doTalisman() {
+  if (player.talCd > 0) return;
+  player.talCd = 1.6;
+  const ang = inputMode === 'kbm'
+    ? mouseAimAngle()
+    : autoAimAngle(player.angle);
+  projectiles.push({ from: 'player', x: player.x, y: player.y, vx: Math.cos(ang) * 480, vy: Math.sin(ang) * 480, r: 9, dmg: 18, life: 1.4, color: '#e879f9' });
+}
+
+function damageEnemy(e, dmg, ang, kb) {
+  const mult = (e.mark > 0 ? 1.35 : 1) * (e.slow > 0 && player.boons.has('ice') ? 1.2 : 1);
+  const finalDmg = Math.round(dmg * mult);
+  e.hp -= finalDmg;
+  if (e.type !== 'boss') {
+    e.x += Math.cos(ang) * kb;
+    e.y += Math.sin(ang) * kb;
+  }
+  floats.push({ x: e.x, y: e.y - e.r, text: String(finalDmg), life: 0.55, color: e.mark > 0 ? '#f0abfc' : '#fff' });
+  for (let i = 0; i < 5; i++) spawnParticle(e.x, e.y, '#ef4444', 3.5);
+
+  if (player.boons.has('fire')) e.burn = 3.0;
+  if (player.boons.has('ice')) e.slow = 2.0;
+  if (player.boons.has('lightning')) {
+    for (const o of enemies) {
+      if (o !== e && Math.hypot(o.x - e.x, o.y - e.y) < 130) {
+        o.hp -= 14;
+        floats.push({ x: o.x, y: o.y - o.r, text: '14', life: 0.45, color: '#60a5fa' });
+        spawnParticle(o.x, o.y, '#60a5fa', 3);
+      }
+    }
+  }
+}
+
+function damagePlayer(dmg) {
+  if (player.invuln > 0 || state !== 'play') return;
+  player.hp = Math.max(0, player.hp - dmg);
+  player.invuln = 0.7;
+  shake = 12;
+  vibrate(140, 1.0);
+  floats.push({ x: player.x, y: player.y - 24, text: `-${dmg}`, life: 0.7, color: '#f87171' });
+  if (player.hp <= 0) endGame(false);
+}
+
+function spawnParticle(x, y, color, size) {
+  const a = Math.random() * Math.PI * 2;
+  const s = 40 + Math.random() * 140;
+  particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, size, color, life: 0.35 + Math.random() * 0.25 });
+}
+
+function openBoonScreen() {
+  state = 'boon';
+  const avail = BOONS.filter(b => !player.boons.has(b.id));
+  currentBoonChoices = avail.sort(() => Math.random() - 0.5).slice(0, 3);
+  selectedBoonIdx = 0;
+  renderBoons();
+  document.getElementById('boon-screen').style.display = 'flex';
+}
+
+function renderBoons() {
+  const grid = document.getElementById('boon-grid');
+  grid.innerHTML = '';
+  currentBoonChoices.forEach((b, i) => {
+    const card = document.createElement('div');
+    card.className = 'boon-card' + (i === selectedBoonIdx ? ' selected' : '');
+    card.innerHTML = `<div class="boon-god" style="color:${b.color}">${b.icon} ${b.god}</div><div class="boon-name">${b.name}</div><div class="boon-desc">${b.desc}</div>`;
+    card.onclick = () => pickBoon(b.id);
+    grid.appendChild(card);
+  });
+}
+
+function pickBoon(id) {
+  player.boons.add(id);
+  document.getElementById('boon-screen').style.display = 'none';
+  document.getElementById('boon-icons').textContent = [...player.boons].map(k => BOONS.find(x => x.id === k)?.icon).join(' ');
+  state = 'play';
+  spawnRoom(room + 1);
+}
+
+function endGame(win) {
+  state = 'end';
+  document.getElementById('end-title').textContent = win ? '대왕 도깨비 토벌 완료!' : '혼백이 흩어졌습니다...';
+  document.getElementById('end-desc').textContent = win
+    ? `축하합니다! ${room}개의 방을 모두 돌파했습니다.`
+    : `${room}번째 방에서 쓰러졌습니다. 다시 도전해 보세요.`;
+  document.getElementById('end-screen').style.display = 'flex';
+}
+
+function resetGame() {
+  player.hp = player.maxHp;
+  player.atkCd = player.specCd = player.dashCd = player.talCd = 0;
+  player.dashTime = player.invuln = player.comboTimer = player.combo = 0;
+  hitstop = shake = 0;
+  player.boons.clear();
+  document.getElementById('boon-icons').textContent = '';
+  document.getElementById('title-screen').style.display = 'none';
+  document.getElementById('end-screen').style.display = 'none';
+  state = 'play';
+  spawnRoom(1);
+}
+
+// 휴대폰: 시작 시 전체 화면 + 가로 고정 시도 (아이폰은 미지원이라 홈 화면 추가로 전체 화면)
+async function goFullscreen() {
+  if (!isTouchDevice || inputMode !== 'touch' || document.fullscreenElement) return;
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
+  try { await screen.orientation.lock('landscape'); } catch {}
+}
+for (const id of ['start-btn', 'restart-btn']) {
+  document.getElementById(id).onclick = () => { goFullscreen(); resetGame(); };
+}
+
+// 메인 루프
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  time += dt;
+
+  // 게임패드 폴링
+  const gp = getPad();
+  let padMove = { x: 0, y: 0 };
+  if (gp) {
+    const held = i => gp.buttons[i]?.pressed;
+    let lx = Math.abs(gp.axes[0]) > 0.18 ? gp.axes[0] : 0;
+    let ly = Math.abs(gp.axes[1]) > 0.18 ? gp.axes[1] : 0;
+    if (state === 'play' && !lx && !ly) { // 십자키 이동
+      lx = (held(15) ? 1 : 0) - (held(14) ? 1 : 0);
+      ly = (held(13) ? 1 : 0) - (held(12) ? 1 : 0);
+      if (lx && ly) { lx *= Math.SQRT1_2; ly *= Math.SQRT1_2; }
+    }
+    if (lx || ly) setInputMode('pad');
+    padMove = { x: lx, y: ly };
+
+    const pressed = idx => gp.buttons[idx]?.pressed && !prevPadBtns[idx];
+    if (pressed(0) || pressed(2) || pressed(3) || pressed(1) || pressed(5)) setInputMode('pad');
+    if (portraitBlocked) {
+      // 회전 안내 중에는 입력 무시
+    } else if (state === 'title' || state === 'end') {
+      if (pressed(0) || pressed(9)) resetGame(); // A / Start
+    } else if (state === 'play') {
+      if (pressed(2)) doAttack();      // X
+      if (pressed(3)) doSpecial();     // Y
+      if (pressed(0)) doDash();        // A
+      if (pressed(1) || pressed(5)) doTalisman(); // B / RB
+    } else if (state === 'boon') {
+      if (pressed(14) || lx < -0.6 && !prevPadBtns.left) {
+        selectedBoonIdx = (selectedBoonIdx + currentBoonChoices.length - 1) % currentBoonChoices.length;
+        renderBoons();
+      }
+      if (pressed(15) || lx > 0.6 && !prevPadBtns.right) {
+        selectedBoonIdx = (selectedBoonIdx + 1) % currentBoonChoices.length;
+        renderBoons();
+      }
+      if (pressed(0)) pickBoon(currentBoonChoices[selectedBoonIdx].id);
+    }
+    prevPadBtns = { left: lx < -0.6, right: lx > 0.6 };
+    gp.buttons.forEach((b, i) => prevPadBtns[i] = b.pressed);
+  }
+
+  if (state === 'play' && !portraitBlocked) {
+    if (hitstop > 0) {
+      hitstop -= dt;
+    } else {
+      update(dt, padMove);
+    }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function update(dt, padMove) {
+  player.atkCd = Math.max(0, player.atkCd - dt);
+  player.specCd = Math.max(0, player.specCd - dt);
+  player.dashCd = Math.max(0, player.dashCd - dt);
+  player.talCd = Math.max(0, player.talCd - dt);
+  player.comboTimer = Math.max(0, player.comboTimer - dt);
+  player.invuln = Math.max(0, player.invuln - dt);
+  shake = Math.max(0, shake - dt * 28);
+
+  // 이동 벡터 통합
+  let mx = 0, my = 0;
+  if (keys.KeyW || keys.ArrowUp) my -= 1;
+  if (keys.KeyS || keys.ArrowDown) my += 1;
+  if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+  if (keys.KeyD || keys.ArrowRight) mx += 1;
+  if (mx || my) { const l = Math.hypot(mx, my); mx /= l; my /= l; }
+
+  if (Math.hypot(padMove.x, padMove.y) > 0.1) { mx = padMove.x; my = padMove.y; }
+  if (Math.hypot(joyVec.x, joyVec.y) > 0.1) { mx = joyVec.x; my = joyVec.y; }
+
+  const spd = player.boons.has('wind') ? 265 : 220;
+  if (player.dashTime > 0) {
+    player.dashTime -= dt;
+    player.x += player.dashDx * 620 * dt;
+    player.y += player.dashDy * 620 * dt;
+  } else {
+    player.x += mx * spd * dt;
+    player.y += my * spd * dt;
+    if (mx || my) player.angle = Math.atan2(my, mx);
+  }
+
+  // 맵 경계
+  const BW = 420, BH = 250;
+  player.x = Math.max(-BW, Math.min(BW, player.x));
+  player.y = Math.max(-BH, Math.min(BH, player.y));
+
+  // 적 업데이트
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.burn > 0) { e.burn -= dt; e.hp -= 10 * dt; }
+    if (e.slow > 0) e.slow -= dt;
+    if (e.mark > 0) e.mark -= dt;
+
+    if (e.hp <= 0) {
+      if (player.boons.has('fire')) {
+        for (const o of enemies) {
+          if (o !== e && Math.hypot(o.x - e.x, o.y - e.y) < 100) o.hp -= 22;
+        }
+      }
+      if (player.boons.has('blood')) player.hp = Math.min(player.maxHp, player.hp + 8);
+      for (let k = 0; k < 12; k++) spawnParticle(e.x, e.y, '#fbbf24', 4);
+      enemies.splice(i, 1);
+      continue;
+    }
+
+    const dx = player.x - e.x, dy = player.y - e.y;
+    const d = Math.hypot(dx, dy);
+    const sMult = e.slow > 0 ? 0.5 : 1;
+    e.cd -= dt;
+
+    if (e.type === 'yacha') {
+      if (d > 48) {
+        e.x += (dx / d) * e.speed * sMult * dt;
+        e.y += (dy / d) * e.speed * sMult * dt;
+      } else if (e.cd <= 0) {
+        damagePlayer(14);
+        e.cd = 1.1;
+      }
+    } else if (e.type === 'eye') {
+      if (d < 160) {
+        e.x -= (dx / d) * e.speed * dt;
+        e.y -= (dy / d) * e.speed * dt;
+      } else if (d > 260) {
+        e.x += (dx / d) * e.speed * dt;
+        e.y += (dy / d) * e.speed * dt;
+      }
+      if (e.cd <= 0) {
+        const a = Math.atan2(dy, dx);
+        projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 230, vy: Math.sin(a) * 230, r: 8, dmg: 12, life: 3, color: '#fb7185' });
+        e.cd = 2.1;
+      }
+    } else {
+      // 보스: 대왕 도깨비
+      if (d > 80) {
+        e.x += (dx / d) * e.speed * sMult * dt;
+        e.y += (dy / d) * e.speed * sMult * dt;
+      }
+      if (e.cd <= 0) {
+        e.pattern = (e.pattern + 1) % 2;
+        if (e.pattern === 0) {
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2 + time;
+            projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, r: 9, dmg: 14, life: 3, color: '#f97316' });
+          }
+        } else {
+          if (d < 110) damagePlayer(22);
+          else {
+            const a = Math.atan2(dy, dx);
+            e.x += Math.cos(a) * 90; e.y += Math.sin(a) * 90;
+          }
+        }
+        e.cd = 1.65;
+      }
+      document.getElementById('boss-fill').style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
+    }
+  }
+
+  // 적이 전장 밖으로 나가 공격이 닿지 않는 상황 방지
+  for (const e of enemies) {
+    e.x = Math.max(-BW, Math.min(BW, e.x));
+    e.y = Math.max(-BH, Math.min(BH, e.y));
+  }
+
+  // 투사체
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+    if (p.life <= 0) { projectiles.splice(i, 1); continue; }
+    if (p.from === 'player') {
+      for (const e of enemies) {
+        if (Math.hypot(p.x - e.x, p.y - e.y) < p.r + e.r) {
+          e.mark = 3.0;
+          damageEnemy(e, p.dmg, Math.atan2(p.vy, p.vx), 8);
+          projectiles.splice(i, 1);
+          break;
+        }
+      }
+    } else if (Math.hypot(p.x - player.x, p.y - player.y) < p.r + player.r) {
+      damagePlayer(p.dmg);
+      projectiles.splice(i, 1);
+    }
+  }
+
+  // 이펙트
+  slashes = slashes.filter(s => (s.life -= dt) > 0);
+  particles = particles.filter(p => { p.x += p.vx * dt; p.y += p.vy * dt; return (p.life -= dt) > 0; });
+  floats = floats.filter(f => { f.y -= 28 * dt; return (f.life -= dt) > 0; });
+
+  // HUD 업데이트
+  document.getElementById('hp-fill').style.width = `${(player.hp / player.maxHp) * 100}%`;
+  document.getElementById('hp-text').textContent = `${player.hp} / ${player.maxHp}`;
+  document.getElementById('cd-dash').textContent = player.dashCd > 0 ? player.dashCd.toFixed(1) : '';
+  document.getElementById('cd-spec').textContent = player.specCd > 0 ? player.specCd.toFixed(1) : '';
+  document.getElementById('cd-tal').textContent = player.talCd > 0 ? player.talCd.toFixed(1) : '';
+
+  // 방 클리어 체크
+  if (state === 'play' && enemies.length === 0) {
+    if (room < MAX_ROOM) openBoonScreen();
+    else endGame(true);
+  }
+}
+
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.save();
+  ctx.fillStyle = '#0d0c12';
+  ctx.fillRect(0, 0, W, H);
+
+  const sx = (Math.random() - 0.5) * shake;
+  const sy = (Math.random() - 0.5) * shake;
+  ctx.translate(W / 2 + sx, H / 2 + sy);
+  ctx.scale(viewScale, viewScale);
+
+  // 폐사찰 석조 바닥
+  ctx.fillStyle = '#191724';
+  ctx.strokeStyle = '#3b2d4a';
+  ctx.lineWidth = 4;
+  ctx.fillRect(-440, -270, 880, 540);
+  ctx.strokeRect(-440, -270, 880, 540);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let x = -400; x <= 400; x += 80) { ctx.beginPath(); ctx.moveTo(x, -270); ctx.lineTo(x, 270); ctx.stroke(); }
+  for (let y = -240; y <= 240; y += 80) { ctx.beginPath(); ctx.moveTo(-440, y); ctx.lineTo(440, y); ctx.stroke(); }
+
+  // 모서리 붉은 등불 빛무리
+  const lanterns = [[-420,-250],[420,-250],[-420,250],[420,250]];
+  for (const [lx, ly] of lanterns) {
+    const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, 90);
+    g.addColorStop(0, 'rgba(239, 68, 68, 0.35)');
+    g.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(lx, ly, 90, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fca5a5';
+    ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 베기 궤적
+  for (const s of slashes) {
+    ctx.save();
+    ctx.globalAlpha = s.life / s.maxLife;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = s.arc > 3 ? 14 : 18;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, s.ang - s.arc / 2, s.ang + s.arc / 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 적
+  for (const e of enemies) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.7, e.r * 0.9, e.r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = e.type === 'boss' ? '#991b1b' : e.type === 'eye' ? '#7c3aed' : '#dc2626';
+    if (e.slow > 0) ctx.fillStyle = '#0891b2';
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = e.mark > 0 ? '#f0abfc' : '#fca5a5';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 적 체력바 (일반)
+    if (e.type !== 'boss') {
+      ctx.fillStyle = '#200d14';
+      ctx.fillRect(e.x - 18, e.y - e.r - 10, 36, 5);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(e.x - 18, e.y - e.r - 10, 36 * Math.max(0, e.hp / e.maxHp), 5);
+    }
+  }
+
+  // 플레이어
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath(); ctx.ellipse(player.x, player.y + 12, 14, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.angle);
+  ctx.fillStyle = player.invuln > 0 ? '#93c5fd' : '#f4efe6';
+  ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+  // 환도 표시
+  ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(8, 8); ctx.lineTo(28, 2); ctx.stroke();
+  ctx.restore();
+
+  // 투사체
+  for (const p of projectiles) {
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 파티클
+  for (const p of particles) {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0, p.life * 2);
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // 데미지 텍스트
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'center';
+  for (const f of floats) {
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y);
+  }
+
+  ctx.restore();
+}
+
+resize();
+requestAnimationFrame(loop);
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
