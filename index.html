@@ -363,21 +363,15 @@ function saveMeta() {
   document.getElementById('shrine-souls').textContent = meta.souls;
   document.getElementById('soul-label').textContent = `👻 ${meta.souls}`;
 }
-// 전체 강화 비용 조정: 한 판 ~245 혼불 기준, 총 2,275 혼불 (8~10판 목표)
-// hp: 60+100+140+180+220 = 700
-// dash: 180
-// atk: 65+105+145+185+225 = 725
-// revive: 240
-// soul (신규 - 혼불 탐지): 40+70+100 = 210
-// tal (신규 - 부적 숙련): 45+75+100 = 220
-// 총합 = 2,275 혼불 (~9.3판)
+// 전체 강화 비용: 총 3,105 혼불 (혼불 탐지 보너스 포함 8~10판 목표)
+// hp 950 · dash 245 · atk 1000 · revive 325 · soul 285 · tal 300
 const SHRINE_ITEMS = [
-  { id: 'hp', name: '강철 혼백', max: 5, baseCost: 60, step: 40, desc: lv => `최대 체력 +${lv * 15}` },
-  { id: 'dash', name: '귀신 걸음', max: 1, baseCost: 180, step: 0, desc: () => `연속 대시 최대 2회!` },
-  { id: 'atk', name: '퇴마의 기운', max: 5, baseCost: 65, step: 40, desc: lv => `기본 공격력 +${lv * 8}%` },
-  { id: 'revive', name: '부활의 부적', max: 1, baseCost: 240, step: 0, desc: () => `사망 시 1회 체력 40% 부활` },
-  { id: 'soul', name: '혼불 탐지', max: 3, baseCost: 40, step: 30, desc: lv => `혼불 획득량 +${lv * 15}%` },
-  { id: 'tal', name: '부적 숙련', max: 3, baseCost: 45, step: 30, desc: lv => `부적 재사용 -${lv * 12}%, 폭발 피해 +${lv * 15}` },
+  { id: 'hp', name: '강철 혼백', max: 5, baseCost: 80, step: 55, desc: lv => `최대 체력 +${lv * 15}` },
+  { id: 'dash', name: '귀신 걸음', max: 1, baseCost: 245, step: 0, desc: () => `연속 대시 최대 2회!` },
+  { id: 'atk', name: '퇴마의 기운', max: 5, baseCost: 90, step: 55, desc: lv => `기본 공격력 +${lv * 8}%` },
+  { id: 'revive', name: '부활의 부적', max: 1, baseCost: 325, step: 0, desc: () => `사망 시 1회 체력 40% 부활` },
+  { id: 'soul', name: '혼불 탐지', max: 3, baseCost: 55, step: 40, desc: lv => `혼불 획득량 +${lv * 15}%` },
+  { id: 'tal', name: '부적 숙련', max: 3, baseCost: 60, step: 40, desc: lv => `부적 재사용 -${lv * 12}%, 폭발 피해 +${lv * 15}` },
 ];
 let selectedShrineIdx = 0;
 function renderShrine() {
@@ -802,7 +796,7 @@ function spawnEnemy(type, x, y, hpMult = 1) {
     // 원한 등롱: 더 빨리 다가와(84 -> 142) 빠르게 점멸 자폭
     enemies.push({ type, x, y, r: 16, hp, maxHp: hp, speed: 142, cd: 0, fuse: -1, burn: 0, slow: 0, mark: 0, hurt: 0, souls: 8 });
   } else if (type === 'jangseung') {
-    const hp = Math.round(130 * hpMult);
+    const hp = Math.round(220 * hpMult);
     enemies.push({ type, x, y, r: 22, hp, maxHp: hp, speed: 68, cd: 1.2, burn: 0, slow: 0, mark: 0, hurt: 0, souls: 12 });
   } else {
     // 보스 체력: 600 -> 1500
@@ -1366,6 +1360,8 @@ function update(dt, padMove) {
           for (const [ox, oy] of dirs) {
             telegraphs.push({ x: player.x + ox, y: player.y + oy, r: 54, t: 0.72, maxT: 0.72, dmg: 18 });
           }
+          // 십자가 터지고 0.4초 뒤 중앙 폭발: 제자리에 서서 피하는 것 방지
+          telegraphs.push({ x: player.x, y: player.y, r: 54, t: 1.12, maxT: 1.12, dmg: 18 });
           if (enemies.filter(en => en.type === 'lantern').length < 2) {
             spawnEnemy('lantern', e.x + (Math.random() > 0.5 ? 90 : -90), e.y + 40);
           }
