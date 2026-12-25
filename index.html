@@ -327,9 +327,9 @@
 <div class="overlay" id="intro-screen" style="display:none;">
   <div class="title" style="font-size:28px;">붉은 달의 밤 · 백운사</div>
   <div class="story-box">
-    백 년 전, 세상의 원한을 봉인했던 <strong>백운사</strong>의 부적이 붉은 달빛 아래 찢어졌다.<br><br>
-    끝나지 않는 밤 속에서 스승의 갓과 퇴마 무기를 이어받은 마지막 <strong>야행 퇴마사</strong>여.<br>
-    백운사와 적혈굴을 돌파해 <strong>대왕 도깨비 · 흑철</strong>과 <strong>구미호 · 백면</strong>을 다시 가두어라.
+    백 년 전, 원한을 봉인했던 <strong>백운사</strong>의 부적이 붉은 달에 찢어졌다.<br><br>
+    스승의 불씨를 품은 <strong>야행 퇴마사</strong>여, <strong>흑철</strong>과 <strong>백면</strong>을 넘어 밤을 끝내라.<br>
+    쓰러져도 사당의 혼불은 기억을 잇는다.
   </div>
   <div class="btn-row">
     <button class="start-btn selected" id="intro-skip-btn">시작하기</button>
@@ -482,22 +482,22 @@ function stepShrineTab(n) {
 
 // 방 진입 한 줄 대사 (스토리 연출)
 const ROOM_LINES = {
-  1: '1장 백운사 · 붉은 달 아래 문이 열렸다.',
-  2: '꺼지지 않는 등불들이 산 자를 부른다.',
-  3: '정예 요괴의 기운이 짙다. 혼불이 가득하다.',
-  4: '잠시 숨을 고를 수 있는 낡은 사당이다.',
-  5: '오염된 수호신들. 부적으로 갑주를 깨뜨려라.',
-  6: '대웅전 앞뜰, 요괴들이 몰려온다.',
+  1: '1장 백운사 · 붉은 달 아래 봉인이 깨졌다.',
+  2: '꺼지지 않는 등불들이 산 자의 이름을 부른다.',
+  3: '정예 요괴의 기운이 짙다. 원한이 가득하다.',
+  4: '낡은 사당. 스승의 불씨 곁에서 숨을 고른다.',
+  5: '오염된 수호신. 부적 낙인으로 갑주를 깨뜨려라.',
+  6: '붉은 기운이 대웅전에서 넘쳐흐른다.',
   7: '결전 전야. 엽전으로 정비하고 나아가라.',
-  8: '"백 년 만의 밤이다. 잿더미로 만들어 주마!"',
-  9: '2장 적혈굴 · 지하 동굴의 열기가 치솟는다.',
-  10: '붉은 어둠 속에서 멧돼지가 날뛴다.',
-  11: '정예 요괴의 기운이 동굴을 울린다.',
-  12: '지하 샘물 곁, 잠시 숨을 돌려라.',
-  13: '중간 관문. 구미호의 분신들이 앞을 막는다.',
-  14: '용암 열기 속에서 요괴들이 총출동한다.',
-  15: '백면과의 결전 전야. 마지막 정비를 하라.',
-  16: '"부적을 찢은 건 나다. 어디 한번 버텨 보아라!"',
+  8: '"백 년 만의 밤이다. 스승처럼 잿더미로 만들어 주마!"',
+  9: '2장 적혈굴 · 사찰 아래 용암 동굴이 열린다.',
+  10: '붉은 암반 사이로 멧돼지 울음이 번진다.',
+  11: '정예 요괴의 기운이 동굴을 뒤흔든다.',
+  12: '지하 샘물 곁, 봉인석의 잔향이 남아 있다.',
+  13: '여우의 분신들이 그림자 속에서 웃는다.',
+  14: '동굴 심부, 꺼지지 않는 원한이 모인다.',
+  15: '백면과의 결전 전야. 엽전으로 숨을 골라라.',
+  16: '"부적을 찢은 건 나다. 네 혼도 묶어 두마!"',
 };
 
 // ===== 조이패드 메뉴 포커스 상태 =====
@@ -565,6 +565,7 @@ function endOpening() {
     updateTitleFocus();
   }
 }
+function replayOpening() { meta.introSeen = false; playOpening(); } // 다시 볼 때는 이야기 화면까지 보여 준다
 function openingInput() {
   if (portraitBlocked || menuLocked(400)) return;
   if (state === 'gate') { ensureAudio(); playOpening(); goFullscreen(); }
@@ -1591,8 +1592,8 @@ function endGame(win) {
   if (win) sfx.win();
   document.getElementById('end-title').textContent = win ? '구미호 · 백면 토벌 완료!' : '혼백이 흩어졌습니다...';
   document.getElementById('end-desc').textContent = win
-    ? `${currentWeapon().name} · ${MAX_ROOM}방 돌파! 획득 혼불: +${runSouls}`
-    : `${room}번째 방에서 쓰러졌습니다. 스승의 불씨가 사당에서 기다립니다. (획득 혼불: +${runSouls})`;
+    ? `"봉인이 꺼져도… 원한은 다시 자란다." · ${currentWeapon().name} · ${MAX_ROOM}방 돌파! 획득 혼불: +${runSouls}`
+    : `${room}번째 방에서 쓰러졌습니다. "아직 밤은 끝나지 않았다." · 획득 혼불: +${runSouls}`;
   document.getElementById('end-screen').style.display = 'flex';
   updateEndFocus();
 }
@@ -1635,7 +1636,7 @@ document.getElementById('intro-skip-btn').onclick = () => { ensureAudio(); close
 for (const id of ['start-btn', 'restart-btn']) {
   document.getElementById(id).onclick = () => { ensureAudio(); goFullscreen(); resetGame(); };
 }
-document.getElementById('opening-btn').onclick = () => { ensureAudio(); playOpening(); };
+document.getElementById('opening-btn').onclick = () => { ensureAudio(); replayOpening(); };
 document.getElementById('shrine-btn').onclick = () => { ensureAudio(); openShrine(); };
 document.getElementById('end-shrine-btn').onclick = () => { ensureAudio(); openShrine(); };
 document.getElementById('shrine-back-btn').onclick = () => { ensureAudio(); closeShrine(); };
@@ -1687,7 +1688,7 @@ function loop(now) {
       }
       if (!menuLocked(300)) {
         if (pressed(3)) { ensureAudio(); openShrine(); }
-        else if (pressed(2)) { ensureAudio(); playOpening(); }
+        else if (pressed(2)) { ensureAudio(); replayOpening(); }
         else if (pressed(0) || pressed(9)) {
           ensureAudio();
           if (titleFocus === 4) openShrine();
@@ -2008,7 +2009,7 @@ function update(dt, padMove) {
         e.speed = 104;
         sfx.boss();
         shake = 14;
-        showBanner('"크하하! 지옥불을 맛보아라!" (2페이즈)', 2.0);
+        showBanner('"스승도 이 불길에 꺾였지!" (2페이즈)', 2.0);
         document.getElementById('boss-name').textContent = '대왕 도깨비 · 흑철 (각성)';
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2;
