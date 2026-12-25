@@ -170,6 +170,9 @@
       display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; justify-content: center; max-width: 820px;
     }
     /* 사당 6장 카드: 3열 x 2행 그리드 */
+    .shrine-tabs { display: flex; gap: 8px; margin-top: 10px; }
+    .shrine-tab { min-height: 40px; padding: 6px 18px; border-radius: 999px; font: 700 14px inherit; font-family: inherit; color: #d6c5a9; background: #1b1626; border: 1.5px solid rgba(255, 217, 138, 0.3); cursor: pointer; }
+    .shrine-tab.on { color: #1a1207; background: #ffd98a; border-color: #ffd98a; }
     .shrine-grid {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px; margin-top: 16px; width: min(760px, 100%);
@@ -212,9 +215,9 @@
       background: rgba(20, 17, 30, 0.9); border: 1px solid rgba(255, 217, 138, 0.28);
       max-width: 560px; width: 100%; text-align: left; font-size: 13px; color: #e2d9c8;
     }
-    .pause-boon-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .pause-boon-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; margin-top: 8px; max-height: 34vh; overflow-y: auto; }
     .pause-boon-chip {
-      font-size: 12px; padding: 3px 9px; border-radius: 999px;
+      font-size: 12px; padding: 5px 9px; border-radius: 8px; line-height: 1.35;
       background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 217, 138, 0.35);
     }
 
@@ -239,6 +242,7 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 7px; margin-top: 8px; width: min(720px, 100%);
       }
+      .shrine-tabs { margin-top: 5px; }
       .shrine-card { padding: 7px 9px; }
       .shrine-card .weapon-name { font-size: 13.5px; }
       .shrine-card .weapon-tag { font-size: 10px; margin-top: 1px; }
@@ -348,10 +352,12 @@
 <!-- 거점 사당 (영구 강화 6종) -->
 <div class="overlay" id="shrine-screen" style="display:none;">
   <div class="title" style="font-size:26px;">거점 사당 · 영구 강화</div>
-  <div class="subtitle">보유 혼불: <strong id="shrine-souls" style="color:#7dd3fc;">0</strong> (죽어도 영구히 유지됩니다)</div>
+  <div class="subtitle"><strong id="shrine-souls" style="color:#7dd3fc;">0</strong> · <span id="shrine-note"></span></div>
+  <div class="shrine-tabs" id="shrine-tabs"></div>
   <div class="shrine-grid" id="shrine-grid"></div>
   <div class="btn-row">
     <button class="start-btn" id="shrine-back-btn">돌아가기</button>
+    <span class="subtitle" style="font-size:12px;align-self:center;">조이패드 LB / RB 탭 이동</span>
   </div>
 </div>
 
@@ -360,6 +366,7 @@
   <div class="title" style="font-size:30px;">일시정지</div>
   <div class="pause-stats">
     <div id="pause-summary">방 1 / 16 · 체력 100 / 100</div>
+    <div id="pause-cur" style="margin-top:4px;font-size:12px;color:#7dd3fc;"></div>
     <div style="margin-top:8px;font-weight:700;color:#ffe8b3;">보유 은혜</div>
     <div class="pause-boon-list" id="pause-boon-list"></div>
   </div>
@@ -387,6 +394,7 @@
 <div class="overlay" id="end-screen" style="display:none;">
   <div class="title" id="end-title">토벌 완료</div>
   <div class="subtitle" id="end-desc"></div>
+  <div class="pause-stats" id="end-stats"></div>
   <div class="btn-row">
     <button class="start-btn" id="restart-btn">다시 도전</button>
     <button class="sec-btn" id="end-shrine-btn">⛩️ 사당 강화</button>
@@ -426,7 +434,8 @@ function checkOrientation() {
 
 // ===== 메타 성장 (localStorage 자동 저장) =====
 const SAVE_KEY = 'yahaengdo_save_v3'; // 기존 혼불 보존을 위해 유지
-let meta = { souls: 0, upg: { hp: 0, dash: 0, atk: 0, revive: 0, soul: 0, tal: 0 }, introSeen: false, openingSeen: 0 };
+let meta = { souls: 0, upg: { hp: 0, dash: 0, atk: 0, revive: 0, soul: 0, tal: 0, w_blade: 0, w_spear: 0, w_axe: 0, g_duo: 0, g_revive: 0 }, introSeen: false, openingSeen: 0,
+  shards: 0, gems: 0, stats: { runs: 0, wins: 0, bestScore: 0, bestTime: 0, totalDamage: 0, totalHits: 0, totalKills: 0 } };
 const OPENING_VER = 2; // 영상을 바꾸면 올린다: 이미 본 사람에게도 새 영상이 한 번 나온다
 try {
   const raw = localStorage.getItem(SAVE_KEY);
@@ -435,24 +444,41 @@ try {
     if (typeof parsed.souls === 'number') meta.souls = parsed.souls;
     if (parsed.upg) meta.upg = Object.assign(meta.upg, parsed.upg);
     if (parsed.introSeen) meta.introSeen = true;
+    if (typeof parsed.shards === 'number') meta.shards = parsed.shards;
+    if (typeof parsed.gems === 'number') meta.gems = parsed.gems;
+    if (parsed.stats) meta.stats = Object.assign(meta.stats, parsed.stats);
     if (parsed.openingSeen) meta.openingSeen = Number(parsed.openingSeen) || 0;
   }
 } catch {}
+function walletText() { return `👻 ${meta.souls} · 🧿 ${meta.shards} · 💎 ${meta.gems}`; }
 function saveMeta() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(meta)); } catch {}
   document.getElementById('title-souls').textContent = meta.souls;
-  document.getElementById('shrine-souls').textContent = meta.souls;
+  document.getElementById('shrine-souls').textContent = walletText();
   document.getElementById('soul-label').textContent = `👻 ${meta.souls}`;
 }
 // 전체 강화 비용: 총 3,105 혼불 (혼불 탐지 보너스 포함 8~10판 목표)
 const SHRINE_ITEMS = [
-  { id: 'hp', name: '강철 혼백', max: 5, baseCost: 80, step: 55, desc: lv => `최대 체력 +${lv * 15}` },
-  { id: 'dash', name: '귀신 걸음', max: 1, baseCost: 245, step: 0, desc: () => `연속 대시 최대 2회!` },
-  { id: 'atk', name: '퇴마의 기운', max: 5, baseCost: 90, step: 55, desc: lv => `기본 공격력 +${lv * 8}%` },
-  { id: 'revive', name: '부활의 부적', max: 1, baseCost: 325, step: 0, desc: () => `사망 시 1회 체력 40% 부활` },
-  { id: 'soul', name: '혼불 탐지', max: 3, baseCost: 55, step: 40, desc: lv => `혼불 획득량 +${lv * 15}%` },
-  { id: 'tal', name: '부적 숙련', max: 3, baseCost: 60, step: 40, desc: lv => `부적 재사용 -${lv * 12}%, 폭발 피해 +${lv * 15}` },
+  { tab: 'basic', cur: 'souls', icon: '👻', id: 'hp', name: '강철 혼백', max: 5, baseCost: 80, step: 55, desc: lv => `최대 체력 +${lv * 15}` },
+  { tab: 'basic', cur: 'souls', icon: '👻', id: 'dash', name: '귀신 걸음', max: 1, baseCost: 245, step: 0, desc: () => `연속 대시 최대 2회!` },
+  { tab: 'basic', cur: 'souls', icon: '👻', id: 'atk', name: '퇴마의 기운', max: 5, baseCost: 90, step: 55, desc: lv => `기본 공격력 +${lv * 8}%` },
+  { tab: 'basic', cur: 'souls', icon: '👻', id: 'revive', name: '부활의 부적', max: 1, baseCost: 325, step: 0, desc: () => `사망 시 1회 체력 40% 부활` },
+  { tab: 'basic', cur: 'souls', icon: '👻', id: 'soul', name: '혼불 탐지', max: 3, baseCost: 55, step: 40, desc: lv => `혼불 획득량 +${lv * 15}%` },
+  { tab: 'basic', cur: 'souls', icon: '👻', id: 'tal', name: '부적 숙련', max: 3, baseCost: 60, step: 40, desc: lv => `부적 재사용 -${lv * 12}%, 폭발 피해 +${lv * 15}` },
+  { tab: 'weapon', cur: 'shards', icon: '🧿', id: 'w_blade', name: '환도 각성', max: 3, baseCost: 3, step: 2, desc: lv => `환도 피해 +${lv * 10}%, 공격속도 +${lv * 5}%` },
+  { tab: 'weapon', cur: 'shards', icon: '🧿', id: 'w_spear', name: '신창 각성', max: 3, baseCost: 3, step: 2, desc: lv => `신창 사거리 +${lv * 10}, 피해 +${lv * 10}%` },
+  { tab: 'weapon', cur: 'shards', icon: '🧿', id: 'w_axe', name: '철퇴 각성', max: 3, baseCost: 3, step: 2, desc: lv => `철퇴 신격 피해 +${lv * 15}%, 넉백 +${lv * 8}` },
+  { tab: 'perk', cur: 'gems', icon: '💎', id: 'g_duo', name: '신령의 교감', max: 2, baseCost: 1, step: 1, desc: lv => `합성(듀오) 은혜 등장 확률 +${lv * 10}%` },
+  { tab: 'perk', cur: 'gems', icon: '💎', id: 'g_revive', name: '불사신 부적', max: 1, baseCost: 2, step: 0, desc: () => `부활 +1회 (부활의 부적과 합쳐 최대 2회)` },
 ];
+const SHRINE_TABS = [['basic', '기초 👻'], ['weapon', '무기 🧿'], ['perk', '특전 💎']];
+let shrineTab = 'basic';
+const shrineList = () => SHRINE_ITEMS.filter(it => it.tab === shrineTab);
+function setShrineTab(tab) { shrineTab = tab; selectedShrineIdx = 0; renderShrine(); }
+function stepShrineTab(n) {
+  const i = SHRINE_TABS.findIndex(t => t[0] === shrineTab);
+  setShrineTab(SHRINE_TABS[(i + n + SHRINE_TABS.length) % SHRINE_TABS.length][0]);
+}
 
 // 방 진입 한 줄 대사 (스토리 연출)
 const ROOM_LINES = {
@@ -477,7 +503,7 @@ const ROOM_LINES = {
 // ===== 조이패드 메뉴 포커스 상태 =====
 let selectedWeaponIdx = 0;
 let titleFocus = 0; // 0..2: 무기 카드, 3: 출정하기, 4: 사당 강화
-let selectedShrineIdx = 0; // 0..5: 사당 카드, 6: 돌아가기
+let selectedShrineIdx = 0; // 현재 탭의 카드 번호, 카드 수와 같으면 돌아가기
 let endFocus = 0; // 0: 다시 도전, 1: 사당 강화
 let pauseFocus = 0; // 0: 계속하기, 1: 타이틀로
 
@@ -573,29 +599,38 @@ function updatePauseFocus() {
 }
 
 function renderShrine() {
-  document.getElementById('shrine-souls').textContent = meta.souls;
+  const items = shrineList();
+  document.getElementById('shrine-souls').textContent = walletText();
+  document.getElementById('shrine-tabs').replaceChildren(...SHRINE_TABS.map(([id, label]) => {
+    const b = document.createElement('button');
+    b.className = 'shrine-tab' + (id === shrineTab ? ' on' : '');
+    b.textContent = label;
+    b.onclick = () => setShrineTab(id);
+    return b;
+  }));
+  document.getElementById('shrine-note').textContent = shrineTab === 'weapon' ? '부적조각: 3번·11번 방을 깨면 2개씩' : shrineTab === 'perk' ? '요옥: 보스를 쓰러뜨리면 1개씩' : '혼불: 요괴를 쓰러뜨리면 획득';
   const grid = document.getElementById('shrine-grid');
   grid.innerHTML = '';
-  SHRINE_ITEMS.forEach((it, i) => {
+  items.forEach((it, i) => {
     const lv = meta.upg[it.id] || 0;
     const isMax = lv >= it.max;
     const cost = it.baseCost + lv * it.step;
     const card = document.createElement('div');
     card.className = 'shrine-card' + (i === selectedShrineIdx ? ' selected' : '');
-    card.innerHTML = `<div class="weapon-name" style="color:#7dd3fc">${it.name}</div><div class="weapon-tag">${isMax ? 'MAX 완료' : `Lv.${lv} / ${it.max} · 👻 ${cost}`}</div><div class="weapon-desc">${it.desc(isMax ? lv : lv + 1)}</div>`;
-    if (!isMax && meta.souls < cost) card.style.opacity = '0.5'; // 혼불 부족
+    card.innerHTML = `<div class="weapon-name" style="color:#7dd3fc">${it.name}</div><div class="weapon-tag">${isMax ? 'MAX 완료' : `Lv.${lv} / ${it.max} · ${it.icon} ${cost}`}</div><div class="weapon-desc">${it.desc(isMax ? lv : lv + 1)}</div>`;
+    if (!isMax && meta[it.cur] < cost) card.style.opacity = '0.5'; // 재화 부족
     card.onclick = () => { selectedShrineIdx = i; buyShrine(it.id); renderShrine(); };
     grid.appendChild(card);
   });
-  document.getElementById('shrine-back-btn').classList.toggle('selected', selectedShrineIdx === SHRINE_ITEMS.length);
+  document.getElementById('shrine-back-btn').classList.toggle('selected', selectedShrineIdx === items.length);
 }
 function buyShrine(id) {
   const it = SHRINE_ITEMS.find(x => x.id === id);
+  if (!it) return;
   const lv = meta.upg[id] || 0;
-  if (!it || lv >= it.max) return;
   const cost = it.baseCost + lv * it.step;
-  if (meta.souls < cost) return;
-  meta.souls -= cost;
+  if (lv >= it.max || meta[it.cur] < cost) return;
+  meta[it.cur] -= cost;
   meta.upg[id] = lv + 1;
   saveMeta();
   sfx.boon();
@@ -605,6 +640,7 @@ function openShrine() {
   state = 'shrine';
   menuAt = performance.now();
   selectedShrineIdx = 0;
+  shrineTab = 'basic';
   document.getElementById('title-screen').style.display = 'none';
   document.getElementById('end-screen').style.display = 'none';
   document.getElementById('pause-screen').style.display = 'none';
@@ -627,7 +663,8 @@ function openPause() {
   menuAt = performance.now();
   pauseFocus = 0;
   document.getElementById('pause-summary').textContent =
-    `${room} / ${MAX_ROOM} 방 · ${currentWeapon().name} · 체력 ${player.hp} / ${player.maxHp} · 대시 ${player.dashCharges}/${player.maxDashCharges}${player.revivesLeft > 0 ? ' · 부활 보유' : ''}`;
+    `${room} / ${MAX_ROOM} 방 · ${currentWeapon().name} · 체력 ${player.hp} / ${player.maxHp} · 대시 ${player.dashCharges}/${player.maxDashCharges}${player.revivesLeft > 0 ? ` · 부활 ${player.revivesLeft}회` : ''}`;
+  document.getElementById('pause-cur').textContent = `엽전 ${runCoins} · 혼불 ${meta.souls} · 부적조각 ${meta.shards} · 요옥 ${meta.gems}`;
   const list = document.getElementById('pause-boon-list');
   list.innerHTML = '';
   if (player.boons.size === 0) {
@@ -639,7 +676,7 @@ function openPause() {
         const chip = document.createElement('span');
         chip.className = 'pause-boon-chip';
         chip.style.borderColor = b.color;
-        chip.textContent = `${b.icon} ${b.name}${lv > 1 ? ` Lv.${lv}` : ''}`;
+        chip.innerHTML = `<strong style="color:${b.color}">${b.icon} ${b.name}${lv > 1 ? ` Lv.${lv}` : ''}</strong><div>${b.desc(lv)}</div>`;
         list.appendChild(chip);
       }
     }
@@ -779,7 +816,21 @@ const WEAPONS = [
   { id: 'spear', name: '신창 (창)', tag: '장거리 · 찌르기', desc: '긴 사거리로 안전하게 견제. 3타째 관통 돌격.', dmg: [18, 20, 32], range: [122, 126, 146], arc: [0.65, 0.65, 0.55], cd: [0.22, 0.22, 0.34], dashMove: [12, 12, 28], kb: [14, 16, 26], specDmg: 34, specRange: 140, specCd: 2.0, color: '#93c5fd' },
   { id: 'axe', name: '철퇴 (도끼)', tag: '묵직한 한 방', desc: '느리지만 넓은 범위와 강력한 넉백·타격감을 가집니다.', dmg: [32, 34, 52], range: [92, 92, 108], arc: [1.75, 1.75, 2.2], cd: [0.34, 0.34, 0.48], dashMove: [8, 8, 16], kb: [24, 26, 38], specDmg: 56, specRange: 132, specCd: 2.7, color: '#fb923c' },
 ];
-function currentWeapon() { return WEAPONS[selectedWeaponIdx]; }
+// 사당에서 각성한 수치를 반영한 무기
+const weaponCache = {};
+function currentWeapon() {
+  const w = WEAPONS[selectedWeaponIdx], lv = meta.upg['w_' + w.id] || 0;
+  if (!lv) return w;
+  const key = w.id + lv;
+  if (!weaponCache[key]) {
+    const c = { ...w }, up = (arr, f) => arr.map(f);
+    if (w.id === 'blade') { c.dmg = up(w.dmg, v => v * (1 + lv * 0.1)); c.specDmg = w.specDmg * (1 + lv * 0.1); c.cd = up(w.cd, v => v / (1 + lv * 0.05)); }
+    if (w.id === 'spear') { c.dmg = up(w.dmg, v => v * (1 + lv * 0.1)); c.specDmg = w.specDmg * (1 + lv * 0.1); c.range = up(w.range, v => v + lv * 10); c.specRange = w.specRange + lv * 10; }
+    if (w.id === 'axe') { c.specDmg = w.specDmg * (1 + lv * 0.15); c.kb = up(w.kb, v => v + lv * 8); }
+    weaponCache[key] = c;
+  }
+  return weaponCache[key];
+}
 
 function renderWeapons() {
   const grid = document.getElementById('weapon-grid');
@@ -804,7 +855,8 @@ let time = 0;
 let comboCount = 0;
 let comboDecay = 0;
 let runSouls = 0;
-let runCoins = 0;
+let runCoins = 0, runHits = 0, runDamage = 0, runKills = 0, runElapsed = 0;
+let roomClearDelay = -1; // 방을 비운 뒤 다음 화면까지 남은 시간, -1이면 전투 중
 let bannerTimer = 0;
 let currentChapter = 1;
 
@@ -1027,7 +1079,7 @@ function spawnPillars(r) {
     ? [[-290, -170], [290, -170], [-290, 170], [290, 170]]
     : [[-260, -130], [260, -130], [-260, 130], [260, 130]];
   for (const [px, py] of coords) {
-    pillars.push({ x: px, y: py, r: 22, hp: 90, maxHp: 90, hurt: 0 });
+    pillars.push({ kind: pillars.length, x: px, y: py, r: 22, hp: 90, maxHp: 90, hurt: 0 });
   }
 }
 
@@ -1315,6 +1367,7 @@ function damageEnemy(e, dmg, ang, kb, canDetonate = false) {
   const armorMult = (e.type === 'jangseung' && !marked) ? 0.25 : 1;
   const mult = armorMult * (marked ? 1.35 : 1) * (e.slow > 0 && iceLv > 0 ? 1 + (0.15 + iceLv * 0.08) : 1);
   const finalDmg = Math.max(1, Math.round(dmg * mult));
+  runDamage += Math.min(finalDmg, Math.max(0, e.hp));
   e.hp -= finalDmg;
   e.hurt = 0.12;
   e.burnKill = false;
@@ -1352,6 +1405,7 @@ function damageEnemy(e, dmg, ang, kb, canDetonate = false) {
 
 function damagePlayer(dmg) {
   if (player.invuln > 0 || state !== 'play') return;
+  runHits++;
   player.hp = Math.max(0, player.hp - dmg);
   player.invuln = 0.72;
   player.hurtFlash = 0.22;
@@ -1385,7 +1439,7 @@ function openBoonScreen() {
   menuAt = performance.now();
   const availDuo = DUO_BOONS.filter(d => boonLv(d.id) === 0 && d.req.every(r => boonLv(r) > 0));
   const pool = [...BOONS];
-  if (availDuo.length > 0 && Math.random() < 0.75) {
+  if (availDuo.length > 0 && Math.random() < 0.75 + (meta.upg.g_duo || 0) * 0.1) {
     const duoPick = availDuo[Math.floor(Math.random() * availDuo.length)];
     currentBoonChoices = [duoPick, ...pool.sort(() => Math.random() - 0.5).slice(0, 2)];
   } else {
@@ -1515,8 +1569,22 @@ function pickDoor(id) {
   }
 }
 
+function formatTime(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
 function endGame(win) {
   state = 'end';
+  const score = Math.max(0, Math.round((win ? 4000 : room * 180) + runDamage * 0.12 - runHits * 60 + (win ? Math.max(0, 900 - runElapsed) : 0)));
+  const st = meta.stats;
+  st.runs++; st.totalDamage += runDamage; st.totalHits += runHits; st.totalKills += runKills;
+  if (win) st.wins++;
+  const record = score > st.bestScore;
+  if (record) st.bestScore = score;
+  if (win && (!st.bestTime || runElapsed < st.bestTime)) st.bestTime = runElapsed;
+  document.getElementById('end-stats').innerHTML =
+    `<div><strong>이번 판</strong> 점수 ${score.toLocaleString()}${record ? ' <b style="color:#ffd98a">신기록!</b>' : ''} · 시간 ${formatTime(runElapsed)} · 처치 ${runKills} · 피해 ${runDamage.toLocaleString()} · 피격 ${runHits}</div>`
+    + `<div style="opacity:.8;margin-top:4px;"><strong>누적</strong> 클리어 ${st.wins}/${st.runs} · 최고 ${st.bestScore.toLocaleString()}점${st.bestTime ? ` · 최단 ${formatTime(st.bestTime)}` : ''} · 처치 ${st.totalKills.toLocaleString()}</div>`;
   saveMeta();
   menuAt = performance.now();
   endFocus = 0;
@@ -1535,12 +1603,13 @@ function resetGame() {
   player.maxDashCharges = 1 + (meta.upg.dash || 0);
   player.dashCharges = player.maxDashCharges;
   player.dashRecharge = 0;
-  player.revivesLeft = meta.upg.revive || 0;
+  player.revivesLeft = (meta.upg.revive || 0) + (meta.upg.g_revive || 0);
   player.atkCd = player.specCd = player.talCd = 0;
   player.dashTime = player.invuln = player.comboTimer = player.combo = player.hurtFlash = player.poseT = 0;
   player.afterimages = [];
   fireZones = [];
-  hitstop = shake = comboCount = comboDecay = runSouls = runCoins = bannerTimer = 0;
+  hitstop = shake = comboCount = comboDecay = runSouls = runCoins = runHits = runDamage = runKills = runElapsed = bannerTimer = 0;
+  roomClearDelay = -1;
   currentChapter = 1;
   document.getElementById('phase-banner').style.display = 'none';
   player.boons.clear();
@@ -1626,22 +1695,19 @@ function loop(now) {
         }
       }
     } else if (state === 'shrine') {
-      if (selectedShrineIdx < 6) {
-        if (leftP) { selectedShrineIdx = (selectedShrineIdx + 5) % 6; renderShrine(); }
-        if (rightP) { selectedShrineIdx = (selectedShrineIdx + 1) % 6; renderShrine(); }
+      const n = shrineList().length;
+      if (pressed(4)) stepShrineTab(-1);
+      else if (pressed(5)) stepShrineTab(1);
+      else if (selectedShrineIdx < n) {
+        if (leftP) { selectedShrineIdx = (selectedShrineIdx + n - 1) % n; renderShrine(); }
+        if (rightP) { selectedShrineIdx = (selectedShrineIdx + 1) % n; renderShrine(); }
         if (upP && selectedShrineIdx >= 3) { selectedShrineIdx -= 3; renderShrine(); }
-        if (downP) {
-          if (selectedShrineIdx < 3) selectedShrineIdx += 3;
-          else selectedShrineIdx = 6;
-          renderShrine();
-        }
-      } else {
-        if (upP) { selectedShrineIdx = 4; renderShrine(); }
-      }
+        if (downP) { selectedShrineIdx = selectedShrineIdx + 3 < n ? selectedShrineIdx + 3 : n; renderShrine(); }
+      } else if (upP) { selectedShrineIdx = Math.min(n - 1, n > 3 ? 4 : 1); renderShrine(); }
       if (!menuLocked(300)) {
         if (pressed(0)) {
-          if (selectedShrineIdx === 6) closeShrine();
-          else buyShrine(SHRINE_ITEMS[selectedShrineIdx].id);
+          const it = shrineList()[selectedShrineIdx];
+          if (it) buyShrine(it.id); else closeShrine();
         }
         if (pressed(1)) closeShrine();
       }
@@ -1686,6 +1752,7 @@ function loop(now) {
   }
 
   if (state === 'play' && !portraitBlocked) {
+    runElapsed += dt;
     if (hitstop > 0) hitstop -= dt;
     else update(dt, padMove);
   }
@@ -1808,7 +1875,7 @@ function update(dt, padMove) {
       const soulMult = 1 + (meta.upg.soul || 0) * 0.15;
       const gain = Math.round((e.souls || 5) * soulMult);
       const coinGain = Math.max(2, Math.round(gain * 0.7));
-      meta.souls += gain; runSouls += gain; runCoins += coinGain;
+      meta.souls += gain; runSouls += gain; runCoins += coinGain; runKills++;
       saveMeta();
       floats.push({ x: e.x, y: e.y - 6, text: `+${gain}👻`, life: 0.7, color: '#7dd3fc' });
 
@@ -1844,10 +1911,10 @@ function update(dt, padMove) {
 
     if (e.type === 'yacha') {
       if (d > 56) { e.x += (dx / d) * e.speed * sMult * dt; e.y += (dy / d) * e.speed * sMult * dt; }
-      else if (e.cd <= 0) { telegraphs.push({ x: player.x, y: player.y, r: 38, t: 0.48, maxT: 0.48, dmg: 14 }); e.cd = 1.45; }
+      else if (e.cd <= 0) { telegraphs.push({ x: player.x, y: player.y, r: 42, t: 0.4, maxT: 0.4, dmg: 20 }); e.cd = 1.2; }
     } else if (e.type === 'jangseung') {
       if (d > 68) { e.x += (dx / d) * e.speed * sMult * dt; e.y += (dy / d) * e.speed * sMult * dt; }
-      else if (e.cd <= 0) { telegraphs.push({ x: e.x, y: e.y, r: 66, t: 0.58, maxT: 0.58, dmg: 18 }); e.cd = 1.8; }
+      else if (e.cd <= 0) { telegraphs.push({ x: e.x, y: e.y, r: 72, t: 0.48, maxT: 0.48, dmg: 26 }); e.cd = 1.5; }
     } else if (e.type === 'lantern') {
       if (e.fuse < 0) {
         e.x += (dx / d) * e.speed * sMult * dt; e.y += (dy / d) * e.speed * sMult * dt;
@@ -1873,33 +1940,33 @@ function update(dt, padMove) {
         if (e.windT <= 0) e.dashT = 0.45;
       } else if (e.dashT > 0) {
         e.dashT -= dt;
-        e.x += Math.cos(e.dashAng) * 320 * sMult * dt;
-        e.y += Math.sin(e.dashAng) * 320 * sMult * dt;
-        if (d < e.r + player.r + 4) damagePlayer(18);
+        e.x += Math.cos(e.dashAng) * 355 * sMult * dt;
+        e.y += Math.sin(e.dashAng) * 355 * sMult * dt;
+        if (d < e.r + player.r + 5) damagePlayer(24);
       } else {
         e.x += (dx / d) * e.speed * sMult * dt;
         e.y += (dy / d) * e.speed * sMult * dt;
-        if (e.cd <= 0 && d < 360) {
+        if (e.cd <= 0 && d < 390) {
           e.dashAng = Math.atan2(dy, dx);
           e.windT = 0.4;
-          e.cd = 2.4;
+          e.cd = 2.0;
         }
       }
     } else if (e.type === 'foxclone') {
       if (d > 75) { e.x += (dx / d) * e.speed * sMult * dt; e.y += (dy / d) * e.speed * sMult * dt; }
       if (e.cd <= 0) {
         const a = Math.atan2(dy, dx);
-        if (d < 220) {
-          e.x = player.x - Math.cos(a) * 70; e.y = player.y - Math.sin(a) * 70;
-          telegraphs.push({ x: player.x, y: player.y, r: 44, t: 0.5, maxT: 0.5, dmg: 15 });
+        if (d < 240) {
+          e.x = player.x - Math.cos(a) * 65; e.y = player.y - Math.sin(a) * 65;
+          telegraphs.push({ x: player.x, y: player.y, r: 46, t: 0.42, maxT: 0.42, dmg: 20 });
         } else {
-          projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 255, vy: Math.sin(a) * 255, r: 7, dmg: 12, life: 2.2, color: '#f472b6' });
+          projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 275, vy: Math.sin(a) * 275, r: 8, dmg: 16, life: 2.2, color: '#f472b6' });
         }
-        e.cd = 2.1;
+        e.cd = 1.75;
       }
     } else if (e.type === 'fox_boss') {
       if (e.phase === 1 && e.hp <= e.maxHp * 0.5) {
-        e.phase = 2; e.speed = 115; sfx.boss(); shake = 14;
+        e.phase = 2; e.speed = 124; sfx.boss(); shake = 14;
         showBanner('"내 아홉 꼬리의 환술을 뚫어 보아라!" (2페이즈)', 2.0);
         document.getElementById('boss-name').textContent = '구미호 · 백면 (각성)';
         spawnEnemy('foxclone', e.x - 120, e.y);
@@ -1909,30 +1976,30 @@ function update(dt, padMove) {
       if (e.cd <= 0) {
         e.pattern = (e.pattern + 1) % 3;
         if (e.pattern === 0) {
-          const cnt = e.phase === 2 ? 14 : 9;
+          const cnt = e.phase === 2 ? 16 : 11;
           for (let k = 0; k < cnt; k++) {
             const a = (k / cnt) * Math.PI * 2 + time;
-            projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 235, vy: Math.sin(a) * 235, r: 8, dmg: 14, life: 2.8, color: '#f472b6' });
+            projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 255, vy: Math.sin(a) * 255, r: 8, dmg: 18, life: 2.8, color: '#f472b6' });
           }
         } else if (e.pattern === 1) {
-          telegraphs.push({ x: player.x, y: player.y, r: 68, t: 0.6, maxT: 0.6, dmg: 20 });
-          if (e.phase === 2) telegraphs.push({ x: player.x + 90, y: player.y, r: 58, t: 0.72, maxT: 0.72, dmg: 16 });
+          telegraphs.push({ x: player.x, y: player.y, r: 74, t: 0.52, maxT: 0.52, dmg: 26 });
+          if (e.phase === 2) telegraphs.push({ x: player.x + 90, y: player.y, r: 64, t: 0.62, maxT: 0.62, dmg: 22 });
         } else {
-          if (enemies.filter(en => en.type === 'foxclone').length < (e.phase === 2 ? 3 : 2)) {
+          if (enemies.filter(en => en.type === 'foxclone').length < (e.phase === 2 ? 4 : 2)) {
             spawnEnemy('foxclone', e.x + (Math.random() > 0.5 ? 110 : -110), e.y + 40);
           }
         }
-        e.cd = e.phase === 2 ? 1.35 : 1.75;
+        e.cd = e.phase === 2 ? 1.1 : 1.5;
       }
       document.getElementById('boss-fill').style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
     } else if (e.type === 'eye') {
       if (d < 160) { e.x -= (dx / d) * e.speed * dt; e.y -= (dy / d) * e.speed * dt; }
       else if (d > 260) { e.x += (dx / d) * e.speed * dt; e.y += (dy / d) * e.speed * dt; }
-      // v7 밸런스: 외눈 사거리 제한(430px 이내에서만 발사) + 쿨다운 2.75초
+      // v7 밸런스: 외눈 사거리 제한(430px 이내에서만 발사) + 쿨다운 2.25초
       if (e.cd <= 0 && d <= 430) {
         const a = Math.atan2(dy, dx);
-        projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 225, vy: Math.sin(a) * 225, r: 8, dmg: 12, life: 2.2, color: '#fb7185' });
-        e.cd = 2.75;
+        projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, r: 8, dmg: 16, life: 2.2, color: '#fb7185' });
+        e.cd = 2.25;
       }
     } else {
       // 보스: 대왕 도깨비 (체력 1500, 2페이즈 각성 + 지옥불 십자진)
@@ -1959,18 +2026,18 @@ function update(dt, padMove) {
             projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * (e.phase === 2 ? 235 : 215), vy: Math.sin(a) * (e.phase === 2 ? 235 : 215), r: 9, dmg: 14, life: 3, color: e.phase === 2 ? '#ef4444' : '#f97316' });
           }
         } else if (e.pattern === 1) {
-          telegraphs.push({ x: player.x, y: player.y, r: e.phase === 2 ? 92 : 78, t: e.phase === 2 ? 0.55 : 0.65, maxT: 0.65, dmg: 22 });
-          if (e.phase === 2) telegraphs.push({ x: player.x + 80, y: player.y - 60, r: 62, t: 0.7, maxT: 0.7, dmg: 18 });
+          telegraphs.push({ x: player.x, y: player.y, r: e.phase === 2 ? 96 : 82, t: e.phase === 2 ? 0.48 : 0.58, maxT: e.phase === 2 ? 0.48 : 0.58, dmg: 30 });
+          if (e.phase === 2) telegraphs.push({ x: player.x + 80, y: player.y - 60, r: 66, t: 0.62, maxT: 0.62, dmg: 24 });
         } else if (e.pattern === 2) {
           const a = Math.atan2(dy, dx);
-          e.x += Math.cos(a) * 95; e.y += Math.sin(a) * 95;
-          telegraphs.push({ x: e.x, y: e.y, r: 74, t: 0.52, maxT: 0.52, dmg: 20 });
+          e.x += Math.cos(a) * 105; e.y += Math.sin(a) * 105;
+          telegraphs.push({ x: e.x, y: e.y, r: 78, t: 0.45, maxT: 0.45, dmg: 26 });
         } else {
           const dirs = [[95, 0], [-95, 0], [0, 95], [0, -95]];
           for (const [ox, oy] of dirs) {
-            telegraphs.push({ x: player.x + ox, y: player.y + oy, r: 54, t: 0.72, maxT: 0.72, dmg: 18 });
+            telegraphs.push({ x: player.x + ox, y: player.y + oy, r: 58, t: 0.64, maxT: 0.64, dmg: 24 });
           }
-          telegraphs.push({ x: player.x, y: player.y, r: 54, t: 1.12, maxT: 1.12, dmg: 18 });
+          telegraphs.push({ x: player.x, y: player.y, r: 58, t: 1.0, maxT: 1.0, dmg: 24 });
           if (enemies.filter(en => en.type === 'lantern').length < 2) {
             spawnEnemy('lantern', e.x + (Math.random() > 0.5 ? 90 : -90), e.y + 40);
           }
@@ -2035,7 +2102,7 @@ function update(dt, padMove) {
   document.getElementById('hp-fill').style.width = `${(player.hp / player.maxHp) * 100}%`;
   document.getElementById('hp-text').textContent = `${player.hp} / ${player.maxHp}`;
   document.getElementById('dash-charges').textContent = '💨'.repeat(player.dashCharges) || '·';
-  document.getElementById('revive-icon').textContent = player.revivesLeft > 0 ? '🧿부활' : '';
+  document.getElementById('revive-icon').textContent = player.revivesLeft > 0 ? `부활×${player.revivesLeft}` : '';
   document.getElementById('cd-dash').textContent = player.dashCharges === 0 && player.dashRecharge > 0 ? player.dashRecharge.toFixed(1) : '';
   document.getElementById('cd-spec').textContent = player.specCd > 0 ? player.specCd.toFixed(1) : '';
   document.getElementById('cd-tal').textContent = player.talCd > 0 ? player.talCd.toFixed(1) : '';
@@ -2045,8 +2112,19 @@ function update(dt, padMove) {
   else { cBox.style.display = 'none'; }
 
   if (state === 'play' && enemies.length === 0) {
-    if (room < MAX_ROOM) openBoonScreen();
-    else endGame(true);
+    if (roomClearDelay < 0) {
+      roomClearDelay = 1.6;
+      // 이긴 뒤 남은 공격에 맞지 않게 정리
+      projectiles = projectiles.filter(p => p.from !== 'enemy');
+      telegraphs = telegraphs.filter(t => !(t.dmg > 0));
+      showBanner('방 정화 완료', 1.4);
+      if (room === 3 || room === 11) { meta.shards += 2; saveMeta(); floats.push({ x: player.x, y: player.y - 84, text: '+2 🧿 부적조각', life: 1.4, color: '#a5b4fc' }); }
+      if (room === 8 || room === 16) { meta.gems += 1; saveMeta(); floats.push({ x: player.x, y: player.y - 84, text: '+1 💎 요옥', life: 1.4, color: '#f472b6' }); }
+    } else if ((roomClearDelay -= dt) <= 0) {
+      roomClearDelay = -1;
+      if (room < MAX_ROOM) openBoonScreen();
+      else endGame(true);
+    }
   }
 }
 
@@ -2063,6 +2141,11 @@ const SPRITES = {
   eye:         { ax: 0.50, ay: 1.10, h: 70 },  // ay > 1 이면 공중에 떠 있음
   lantern:     { ax: 0.50, ay: 1.10, h: 72 },
   foxclone:    { ax: 0.55, ay: 0.90, h: 70 },
+  prop_lamp:        { ax: 0.50, ay: 0.93, h: 118 },
+  prop_lamp_broken: { ax: 0.42, ay: 0.90, h: 118 },
+  prop_cairn:       { ax: 0.50, ay: 0.90, h: 84 },
+  prop_pillar:      { ax: 0.50, ay: 0.93, h: 128 },
+  prop_rock:        { ax: 0.50, ay: 0.86, h: 78 },
   gumiho:      { ax: 0.48, ay: 0.95, h: 166 },
 };
 const TINTS = { hit: ['#ffffff', 0.85], hurt: ['#ef4444', 0.5], slow: ['#06b6d4', 0.45], ghost: ['#60a5fa', 0.8], rage: ['#dc2626', 0.28], fuse: ['#fef08a', 0.6] };
@@ -2358,6 +2441,101 @@ function drawOffscreenArrows() {
   }
 }
 
+// 부서지는 엄폐물: 1장은 석등·단청 기둥·돌탑, 2장은 붉은 바위
+const PROPS = { 1: ['prop_lamp', 'prop_pillar', 'prop_cairn', 'prop_lamp'], 2: ['prop_rock'] };
+function drawPillar(pl) {
+  const kinds = PROPS[currentChapter] || PROPS[1];
+  let id = kinds[pl.kind % kinds.length];
+  if (id === 'prop_lamp' && pl.hp <= pl.maxHp / 2) id = 'prop_lamp_broken';
+  if (SPRITES[id].ready) {
+    ctx.save();
+    ctx.translate(pl.x, pl.y);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); ctx.ellipse(0, 10, pl.r * 1.35, pl.r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+    if (id === 'prop_lamp' || id === 'prop_rock') { // 불빛
+      const y = id === 'prop_lamp' ? -62 : -22, r = 78 + Math.sin(time * 5 + pl.x) * 5;
+      const g = ctx.createRadialGradient(0, y, 4, 0, y, r), c = id === 'prop_lamp' ? '255, 190, 90' : '239, 68, 68';
+      g.addColorStop(0, `rgba(${c}, 0.34)`); g.addColorStop(1, `rgba(${c}, 0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.translate(pl.hurt > 0 ? Math.sin(time * 90) * 2.5 : 0, 14);
+    // 가려진 주인공이 보이도록 뒤에 있으면 옅게
+    if (Math.abs(player.x - pl.x) < 40 && player.y < pl.y && player.y > pl.y - 95) ctx.globalAlpha = 0.5;
+    drawSprite(id, pl.kind === 3 ? -1 : 1, pl.hurt > 0 ? 'hit' : null);
+    ctx.restore();
+    return;
+  }
+  ctx.save();
+  ctx.translate(pl.x, pl.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.ellipse(0, 14, pl.r, pl.r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = pl.hurt > 0 ? '#e2e8f0' : '#475569';
+  ctx.beginPath(); ctx.arc(0, 0, pl.r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.75)';
+  ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// 바닥은 장마다 한 번만 그려 두고 재사용 (백운사 돌마당 / 적혈굴 암반)
+const floorCache = {};
+function floorImage(ch) {
+  if (floorCache[ch]) return floorCache[ch];
+  const c = document.createElement('canvas'); c.width = ARENA_W; c.height = ARENA_H;
+  const g = c.getContext('2d');
+  let seed = ch * 7919;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const poly = p => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); };
+  const crack = (x, y, a, n, wd, col) => {
+    g.strokeStyle = col; g.lineCap = 'round';
+    for (let k = 0; k < n; k++) {
+      const nx = x + Math.cos(a) * (10 + rnd() * 16), ny = y + Math.sin(a) * (7 + rnd() * 11);
+      g.lineWidth = wd * (1 - k / n * 0.75); g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+      x = nx; y = ny; a += (rnd() - 0.5) * 1.3;
+    }
+  };
+  g.fillStyle = ch === 2 ? '#150b0e' : '#100e19'; g.fillRect(0, 0, c.width, c.height);
+  if (ch === 2) {
+    // 어긋난 격자로 만든 불규칙한 암반 조각
+    const cw = 132, chh = 92, pt = {};
+    const P = (i, j) => pt[i + ',' + j] || (pt[i + ',' + j] = [i * cw + (rnd() - 0.5) * 84, j * chh + (rnd() - 0.5) * 62]);
+    for (let j = -1; j < 11; j++) for (let i = -2; i < 12; i++) {
+      const q = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], v = rnd();
+      poly(q); g.fillStyle = ['#2a171b', '#2f1a1d', '#251418', '#331d1f'][Math.floor(v * 4)]; g.fill();
+      g.strokeStyle = '#12080b'; g.lineWidth = 5; g.stroke();
+      g.strokeStyle = 'rgba(255, 170, 140, 0.07)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(q[3][0] + 4, q[3][1] - 4); g.lineTo(q[0][0] + 4, q[0][1] + 4); g.lineTo(q[1][0] - 4, q[1][1] + 4); g.stroke();
+    }
+    for (let k = 0; k < 9; k++) { // 바닥 틈의 식은 용암
+      const x = rnd() * c.width, y = rnd() * c.height, a = rnd() * 6.28, s0 = seed;
+      crack(x, y, a, 9, 9, 'rgba(180, 40, 24, 0.22)'); seed = s0; crack(x, y, a, 9, 2.6, 'rgba(225, 84, 46, 0.5)');
+    }
+  } else {
+    let y = -10;
+    while (y < c.height) { // 크기가 제각각인 박석
+      const h = 50 + rnd() * 26; let x = -rnd() * 90;
+      while (x < c.width) {
+        const w = 74 + rnd() * 78, e = () => (rnd() - 0.5) * 9;
+        const q = [[x + 3 + e(), y + 3 + e()], [x + w - 3 + e(), y + 3 + e()], [x + w - 3 + e(), y + h - 3 + e()], [x + 3 + e(), y + h - 3 + e()]];
+        poly(q); g.fillStyle = ['#25223a', '#221f35', '#292640', '#1f1c31'][Math.floor(rnd() * 4)]; g.fill();
+        g.lineJoin = 'round'; g.strokeStyle = '#0d0c12'; g.lineWidth = 3.5; g.stroke();
+        g.strokeStyle = 'rgba(200, 205, 255, 0.08)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(q[3][0] + 4, q[3][1] - 5); g.lineTo(q[0][0] + 4, q[0][1] + 4); g.lineTo(q[1][0] - 5, q[1][1] + 4); g.stroke();
+        if (rnd() < 0.16) crack(x + w * 0.3, y + h * 0.3, rnd() * 6.28, 4, 2.4, '#0d0c12');
+        x += w;
+      }
+      y += h;
+    }
+    for (let k = 0; k < 46; k++) { // 틈새 풀
+      const x = rnd() * c.width, yy = rnd() * c.height;
+      for (let b = 0; b < 4; b++) { g.strokeStyle = 'rgba(74, 92, 84, 0.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + b * 3, yy); g.lineTo(x + b * 3 + (rnd() - 0.5) * 9, yy - 5 - rnd() * 7); g.stroke(); }
+    }
+  }
+  // 가장자리를 어둡게
+  const v = g.createRadialGradient(c.width / 2, c.height / 2, 260, c.width / 2, c.height / 2, 800);
+  v.addColorStop(0, 'rgba(8, 6, 12, 0)'); v.addColorStop(1, 'rgba(8, 6, 12, 0.72)');
+  g.fillStyle = v; g.fillRect(0, 0, c.width, c.height);
+  return floorCache[ch] = c;
+}
+
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.save();
@@ -2375,13 +2553,8 @@ function draw() {
   ctx.fillStyle = currentChapter === 2 ? '#241418' : '#191724';
   ctx.strokeStyle = currentChapter === 2 ? '#7c2d12' : '#4c385e';
   ctx.lineWidth = 8;
-  ctx.fillRect(-hw, -hh, ARENA_W, ARENA_H);
+  ctx.drawImage(floorImage(currentChapter === 2 ? 2 : 1), -hw, -hh);
   ctx.strokeRect(-hw, -hh, ARENA_W, ARENA_H);
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.045)';
-  ctx.lineWidth = 1;
-  for (let x = -hw + 60; x < hw; x += 80) { ctx.beginPath(); ctx.moveTo(x, -hh); ctx.lineTo(x, hh); ctx.stroke(); }
-  for (let y = -hh + 60; y < hh; y += 80) { ctx.beginPath(); ctx.moveTo(-hw, y); ctx.lineTo(hw, y); ctx.stroke(); }
 
   ctx.save();
   ctx.strokeStyle = 'rgba(255, 217, 138, 0.08)';
@@ -2424,20 +2597,6 @@ function draw() {
     ctx.restore();
   }
 
-  // 부서지는 석등/기둥(엄폐물)
-  for (const pl of pillars) {
-    ctx.save();
-    ctx.translate(pl.x, pl.y);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath(); ctx.ellipse(0, 14, pl.r, pl.r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = pl.hurt > 0 ? '#e2e8f0' : '#475569';
-    ctx.beginPath(); ctx.arc(0, 0, pl.r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.75)';
-    ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-
   for (const tg of telegraphs) {
     const ratio = 1 - Math.max(0, tg.t / Math.max(0.01, tg.maxT));
     ctx.save();
@@ -2468,9 +2627,9 @@ function draw() {
   // 아래쪽(가까운) 인물이 위에 오도록 y 순서로 그림
   let heroDrawn = false;
   const drawMe = () => { heroDrawn = true; drawPlayer(player.x, player.y, player.angle, player.invuln > 0 ? 0.72 : 1, false); };
-  for (const e of [...enemies].sort((a, b) => a.y - b.y)) {
+  for (const e of [...pillars, ...enemies].sort((a, b) => a.y - b.y)) {
     if (!heroDrawn && e.y > player.y) drawMe();
-    drawEnemy(e);
+    if (e.type) drawEnemy(e); else drawPillar(e);
   }
   if (!heroDrawn) drawMe();
 
