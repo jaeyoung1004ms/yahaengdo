@@ -132,8 +132,8 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       z-index: 50; padding: 20px; text-align: center; overflow-y: auto;
     }
-    #title-screen, #intro-screen { background: linear-gradient(rgba(13,12,18,.74), rgba(13,12,18,.86)), #0d0c12 url(./assets/title_bg.webp) center 30% / cover no-repeat; }
-    #opening-screen { padding: 0; background: #0d0c12 url(./assets/title_bg.webp) center / contain no-repeat; cursor: pointer; overflow: hidden; }
+    #title-screen, #intro-screen { background: linear-gradient(rgba(13,12,18,.74), rgba(13,12,18,.86)), #0d0c12 url(./assets/title_bg_v2.webp) center 30% / cover no-repeat; }
+    #opening-screen { padding: 0; background: #0d0c12 url(./assets/title_bg_v2.webp) center / contain no-repeat; cursor: pointer; overflow: hidden; }
     #opening-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0d0c12; display: none; }
     #opening-hint { position: absolute; left: 50%; bottom: max(7vh, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); white-space: nowrap; padding: 10px 24px; border-radius: 999px; background: rgba(13,12,18,.8); color: #ffd98a; font-size: 17px; font-weight: 800; letter-spacing: 1px; pointer-events: none; }
     #opening-hint.playing { left: auto; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); transform: none; padding: 6px 14px; font-size: 12px; font-weight: 400; opacity: .95; }
@@ -315,7 +315,7 @@
 
 <!-- 오프닝 영상 (최초 1회, 타이틀에서 다시 보기 가능) -->
 <div class="overlay" id="opening-screen" style="display:none;">
-  <video id="opening-video" src="./assets/intro.mp4" preload="none" playsinline disablepictureinpicture></video>
+  <video id="opening-video" src="./assets/intro_v2.mp4" preload="none" playsinline disablepictureinpicture></video>
   <div id="opening-hint">눌러서 시작</div>
 </div>
 
@@ -426,7 +426,8 @@ function checkOrientation() {
 
 // ===== 메타 성장 (localStorage 자동 저장) =====
 const SAVE_KEY = 'yahaengdo_save_v3'; // 기존 혼불 보존을 위해 유지
-let meta = { souls: 0, upg: { hp: 0, dash: 0, atk: 0, revive: 0, soul: 0, tal: 0 }, introSeen: false, openingSeen: false };
+let meta = { souls: 0, upg: { hp: 0, dash: 0, atk: 0, revive: 0, soul: 0, tal: 0 }, introSeen: false, openingSeen: 0 };
+const OPENING_VER = 2; // 영상을 바꾸면 올린다: 이미 본 사람에게도 새 영상이 한 번 나온다
 try {
   const raw = localStorage.getItem(SAVE_KEY);
   if (raw) {
@@ -434,7 +435,7 @@ try {
     if (typeof parsed.souls === 'number') meta.souls = parsed.souls;
     if (parsed.upg) meta.upg = Object.assign(meta.upg, parsed.upg);
     if (parsed.introSeen) meta.introSeen = true;
-    if (parsed.openingSeen) meta.openingSeen = true;
+    if (parsed.openingSeen) meta.openingSeen = Number(parsed.openingSeen) || 0;
   }
 } catch {}
 function saveMeta() {
@@ -526,7 +527,7 @@ function endOpening() {
   clearInterval(openingTimer);
   openingVideo.pause();
   openingEl.style.display = 'none';
-  meta.openingSeen = true;
+  meta.openingSeen = OPENING_VER;
   saveMeta();
   menuAt = performance.now();
   if (!meta.introSeen) {
@@ -2498,7 +2499,7 @@ function draw() {
 }
 
 saveMeta();
-if (!meta.openingSeen) {
+if (meta.openingSeen < OPENING_VER) {
   showGate();
 } else if (!meta.introSeen) {
   state = 'intro';
