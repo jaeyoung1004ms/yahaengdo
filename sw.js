@@ -1,8 +1,8 @@
 // 온라인이면 항상 최신 파일, 오프라인이면 저장본 사용
 const PREFIX = 'yahaengdo-'; // 같은 도메인의 다른 앱 캐시는 건드리지 않음
-const CACHE = PREFIX + 'v2';
+const CACHE = PREFIX + 'v3';
 const FILES = ['./', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  ...['hero_idle', 'hero_run', 'hero_attack', 'hero_hit', 'yacha', 'jangseung', 'heukcheol', 'boar', 'eye', 'lantern', 'foxclone', 'gumiho'].map(n => `./assets/${n}.webp`)];
+  ...['hero_idle', 'hero_run', 'hero_attack', 'hero_hit', 'yacha', 'jangseung', 'heukcheol', 'boar', 'eye', 'lantern', 'foxclone', 'gumiho', 'title_bg'].map(n => `./assets/${n}.webp`)];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -14,6 +14,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
+  if (e.request.headers.has('range') || e.request.url.endsWith('.mp4')) return; // 영상은 구간 요청이라 브라우저에 맡김
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {

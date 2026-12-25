@@ -132,6 +132,11 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       z-index: 50; padding: 20px; text-align: center; overflow-y: auto;
     }
+    #title-screen, #intro-screen { background: linear-gradient(rgba(13,12,18,.74), rgba(13,12,18,.86)), #0d0c12 url(./assets/title_bg.webp) center 30% / cover no-repeat; }
+    #opening-screen { padding: 0; background: #0d0c12 url(./assets/title_bg.webp) center / contain no-repeat; cursor: pointer; overflow: hidden; }
+    #opening-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0d0c12; display: none; }
+    #opening-hint { position: absolute; left: 50%; bottom: max(7vh, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); white-space: nowrap; padding: 10px 24px; border-radius: 999px; background: rgba(13,12,18,.8); color: #ffd98a; font-size: 17px; font-weight: 800; letter-spacing: 1px; pointer-events: none; }
+    #opening-hint.playing { left: auto; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); transform: none; padding: 6px 14px; font-size: 12px; font-weight: 400; opacity: .95; }
     .title { font-size: clamp(26px, 4.8vw, 44px); font-weight: 900; color: #ffd98a; text-shadow: 0 4px 18px rgba(239, 68, 68, 0.55); letter-spacing: 2px; }
     .subtitle { margin-top: 6px; color: #d6c5a9; font-size: 13.5px; max-width: 580px; line-height: 1.45; }
     .story-box {
@@ -308,6 +313,12 @@
   <p style="color:#d6c5a9;font-size:14px;">양손 엄지 터치와 넓은 시야를 위해 가로 화면에서 플레이할 수 있습니다.</p>
 </div>
 
+<!-- 오프닝 영상 (최초 1회, 타이틀에서 다시 보기 가능) -->
+<div class="overlay" id="opening-screen" style="display:none;">
+  <video id="opening-video" src="./assets/intro.mp4" preload="none" playsinline disablepictureinpicture></video>
+  <div id="opening-hint">눌러서 시작</div>
+</div>
+
 <!-- 인트로 스토리 화면 (최초 1회, 건너뛰기 가능) -->
 <div class="overlay" id="intro-screen" style="display:none;">
   <div class="title" style="font-size:28px;">붉은 달의 밤 · 백운사</div>
@@ -329,8 +340,9 @@
   <div class="btn-row">
     <button class="start-btn" id="start-btn">출정하기</button>
     <button class="sec-btn" id="shrine-btn">⛩️ 사당 강화</button>
+    <button class="sec-btn" id="opening-btn">🎬 오프닝</button>
   </div>
-  <div class="subtitle" style="font-size:12px;opacity:.75;margin-top:6px;">조이패드: 상하좌우로 카드·버튼 이동 · A/Start 선택</div>
+  <div class="subtitle" style="font-size:12px;opacity:.75;margin-top:6px;">조이패드: 상하좌우로 카드·버튼 이동 · A/Start 선택 · X 오프닝</div>
 </div>
 
 <!-- 거점 사당 (영구 강화 6종) -->
@@ -414,7 +426,7 @@ function checkOrientation() {
 
 // ===== 메타 성장 (localStorage 자동 저장) =====
 const SAVE_KEY = 'yahaengdo_save_v3'; // 기존 혼불 보존을 위해 유지
-let meta = { souls: 0, upg: { hp: 0, dash: 0, atk: 0, revive: 0, soul: 0, tal: 0 }, introSeen: false };
+let meta = { souls: 0, upg: { hp: 0, dash: 0, atk: 0, revive: 0, soul: 0, tal: 0 }, introSeen: false, openingSeen: false };
 try {
   const raw = localStorage.getItem(SAVE_KEY);
   if (raw) {
@@ -422,6 +434,7 @@ try {
     if (typeof parsed.souls === 'number') meta.souls = parsed.souls;
     if (parsed.upg) meta.upg = Object.assign(meta.upg, parsed.upg);
     if (parsed.introSeen) meta.introSeen = true;
+    if (parsed.openingSeen) meta.openingSeen = true;
   }
 } catch {}
 function saveMeta() {
@@ -466,6 +479,73 @@ let titleFocus = 0; // 0..2: 무기 카드, 3: 출정하기, 4: 사당 강화
 let selectedShrineIdx = 0; // 0..5: 사당 카드, 6: 돌아가기
 let endFocus = 0; // 0: 다시 도전, 1: 사당 강화
 let pauseFocus = 0; // 0: 계속하기, 1: 타이틀로
+
+// ===== 오프닝 영상: 대기(gate) → 재생(opening) → 이야기 또는 타이틀 =====
+const openingEl = document.getElementById('opening-screen');
+const openingVideo = document.getElementById('opening-video');
+const openingHint = document.getElementById('opening-hint');
+let openingTimer = 0;
+function showGate() { // 소리 있는 재생은 첫 입력이 있어야 허용되므로 한 번 누르게 한다
+  state = 'gate';
+  menuAt = performance.now();
+  document.getElementById('title-screen').style.display = 'none';
+  openingEl.style.display = 'flex';
+  openingVideo.preload = 'auto';
+}
+function tryPlayOpening() {
+  return openingVideo.play().catch(err => {
+    if (state !== 'opening' || err.name === 'AbortError') return;
+    if (err.name === 'NotAllowedError' && !openingVideo.muted) { openingVideo.muted = true; return tryPlayOpening(); }
+    endOpening();
+  });
+}
+function playOpening() {
+  state = 'opening';
+  menuAt = performance.now();
+  document.getElementById('title-screen').style.display = 'none';
+  openingEl.style.display = 'flex';
+  openingHint.textContent = '누르면 건너뛰기';
+  openingHint.classList.add('playing');
+  openingVideo.style.display = 'block';
+  openingVideo.muted = soundMuted;
+  openingVideo.volume = 0.8;
+  try { openingVideo.currentTime = 0; } catch {}
+  tryPlayOpening();
+  // 화면을 벗어나면 멈추고, 8초 동안 진행이 없으면 (느린 통신 등) 넘어간다
+  let lastT = -1, stall = 0;
+  clearInterval(openingTimer);
+  openingTimer = setInterval(() => {
+    if (document.hidden || portraitBlocked) { openingVideo.pause(); stall = 0; return; }
+    if (openingVideo.paused && !openingVideo.ended) tryPlayOpening();
+    if (openingVideo.currentTime !== lastT) { lastT = openingVideo.currentTime; stall = 0; }
+    else if (++stall >= 16) endOpening();
+  }, 500);
+}
+function endOpening() {
+  if (state !== 'opening') return;
+  clearInterval(openingTimer);
+  openingVideo.pause();
+  openingEl.style.display = 'none';
+  meta.openingSeen = true;
+  saveMeta();
+  menuAt = performance.now();
+  if (!meta.introSeen) {
+    state = 'intro';
+    document.getElementById('intro-screen').style.display = 'flex';
+  } else {
+    state = 'title';
+    document.getElementById('title-screen').style.display = 'flex';
+    updateTitleFocus();
+  }
+}
+function openingInput() {
+  if (portraitBlocked || menuLocked(400)) return;
+  if (state === 'gate') { ensureAudio(); playOpening(); goFullscreen(); }
+  else if (state === 'opening') endOpening();
+}
+openingEl.onclick = openingInput;
+openingVideo.onended = endOpening;
+openingVideo.onerror = endOpening;
 
 function closeIntro() {
   meta.introSeen = true;
@@ -714,7 +794,7 @@ function renderWeapons() {
 }
 
 // 게임 상태
-let state = 'title'; // intro, title, shrine, play, pause, boon, door, end
+let state = 'title'; // gate, opening, intro, title, shrine, play, pause, boon, door, end
 let room = 1;
 const MAX_ROOM = 16;
 let hitstop = 0;
@@ -781,6 +861,10 @@ const keys = {};
 const mouse = { x: W / 2, y: H / 2 };
 window.addEventListener('keydown', e => {
   keys[e.code] = true;
+  if (state === 'gate' || state === 'opening') {
+    if (['Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); if (!e.repeat) openingInput(); }
+    return;
+  }
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (state === 'play' || state === 'pause') { e.preventDefault(); if (!e.repeat) togglePause(); return; }
   }
@@ -1481,6 +1565,7 @@ document.getElementById('intro-skip-btn').onclick = () => { ensureAudio(); close
 for (const id of ['start-btn', 'restart-btn']) {
   document.getElementById(id).onclick = () => { ensureAudio(); goFullscreen(); resetGame(); };
 }
+document.getElementById('opening-btn').onclick = () => { ensureAudio(); playOpening(); };
 document.getElementById('shrine-btn').onclick = () => { ensureAudio(); openShrine(); };
 document.getElementById('end-shrine-btn').onclick = () => { ensureAudio(); openShrine(); };
 document.getElementById('shrine-back-btn').onclick = () => { ensureAudio(); closeShrine(); };
@@ -1517,6 +1602,8 @@ function loop(now) {
 
     if (pressed(0) || pressed(2) || pressed(3) || pressed(1) || pressed(5) || pressed(9)) setInputMode('pad');
     if (portraitBlocked) {
+    } else if (state === 'gate' || state === 'opening') {
+      if (pressed(0) || pressed(9)) openingInput();
     } else if (state === 'intro') {
       if (!menuLocked(250) && (pressed(0) || pressed(9))) { ensureAudio(); closeIntro(); }
     } else if (state === 'title') {
@@ -1530,6 +1617,7 @@ function loop(now) {
       }
       if (!menuLocked(300)) {
         if (pressed(3)) { ensureAudio(); openShrine(); }
+        else if (pressed(2)) { ensureAudio(); playOpening(); }
         else if (pressed(0) || pressed(9)) {
           ensureAudio();
           if (titleFocus === 4) openShrine();
@@ -2410,7 +2498,9 @@ function draw() {
 }
 
 saveMeta();
-if (!meta.introSeen) {
+if (!meta.openingSeen) {
+  showGate();
+} else if (!meta.introSeen) {
   state = 'intro';
   menuAt = performance.now();
   document.getElementById('title-screen').style.display = 'none';
