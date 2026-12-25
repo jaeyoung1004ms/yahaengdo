@@ -253,7 +253,7 @@
 <div id="hud">
   <div class="hud-box">
     <div class="hud-top-row">
-      <span>퇴마사 · <span id="room-label">1 / 5 방</span></span>
+      <span>퇴마사 · <span id="room-label">1 / 16 방</span></span>
       <span class="weapon-pill" id="weapon-label">환도</span>
       <span class="soul-pill" id="soul-label">👻 0</span>
     </div>
@@ -314,7 +314,7 @@
   <div class="story-box">
     백 년 전, 세상의 원한을 봉인했던 <strong>백운사</strong>의 부적이 붉은 달빛 아래 찢어졌다.<br><br>
     끝나지 않는 밤 속에서 스승의 갓과 퇴마 무기를 이어받은 마지막 <strong>야행 퇴마사</strong>여.<br>
-    다섯 개의 봉인 구역을 돌파해 원흉 <strong>대왕 도깨비 · 흑철</strong>을 다시 가두어라.
+    백운사와 적혈굴을 돌파해 <strong>대왕 도깨비 · 흑철</strong>과 <strong>구미호 · 백면</strong>을 다시 가두어라.
   </div>
   <div class="btn-row">
     <button class="start-btn selected" id="intro-skip-btn">시작하기</button>
@@ -324,7 +324,7 @@
 <!-- 타이틀 화면 -->
 <div class="overlay" id="title-screen">
   <div class="title">야행도: 귀신 베는 밤</div>
-  <div class="subtitle">보유 혼불: <strong id="title-souls" style="color:#7dd3fc;">0</strong> · 무기를 고르고 5개의 폐사찰 방과 대왕 도깨비를 돌파하세요.</div>
+  <div class="subtitle">보유 혼불: <strong id="title-souls" style="color:#7dd3fc;">0</strong> · 무기를 고르고 백운사와 적혈굴, 16개의 방을 돌파하세요.</div>
   <div class="weapon-grid" id="weapon-grid"></div>
   <div class="btn-row">
     <button class="start-btn" id="start-btn">출정하기</button>
@@ -347,7 +347,7 @@
 <div class="overlay" id="pause-screen" style="display:none;">
   <div class="title" style="font-size:30px;">일시정지</div>
   <div class="pause-stats">
-    <div id="pause-summary">방 1 / 5 · 체력 100 / 100</div>
+    <div id="pause-summary">방 1 / 16 · 체력 100 / 100</div>
     <div style="margin-top:8px;font-weight:700;color:#ffe8b3;">보유 은혜</div>
     <div class="pause-boon-list" id="pause-boon-list"></div>
   </div>
@@ -366,7 +366,7 @@
 
 <!-- 다음 문 선택 화면 -->
 <div class="overlay" id="door-screen" style="display:none;">
-  <div class="title" style="font-size:26px;">다음 방의 문</div>
+  <div class="title" id="door-title" style="font-size:26px;">다음 방의 문</div>
   <div class="subtitle" id="door-sub">어느 문으로 나아가시겠습니까?</div>
   <div class="boon-grid" id="door-grid"></div>
 </div>
@@ -442,11 +442,22 @@ const SHRINE_ITEMS = [
 
 // 방 진입 한 줄 대사 (스토리 연출)
 const ROOM_LINES = {
-  1: '붉은 달 아래, 백운사의 문이 열렸다.',
+  1: '1장 백운사 · 붉은 달 아래 문이 열렸다.',
   2: '꺼지지 않는 등불들이 산 자를 부른다.',
-  3: '오염된 수호신. 부적으로 갑주를 깨뜨려라.',
-  4: '붉은 기운이 대웅전에서 뿜어져 나온다.',
-  5: '"백 년 만의 밤이다. 잿더미로 만들어 주마!"',
+  3: '정예 요괴의 기운이 짙다. 혼불이 가득하다.',
+  4: '잠시 숨을 고를 수 있는 낡은 사당이다.',
+  5: '오염된 수호신들. 부적으로 갑주를 깨뜨려라.',
+  6: '대웅전 앞뜰, 요괴들이 몰려온다.',
+  7: '결전 전야. 엽전으로 정비하고 나아가라.',
+  8: '"백 년 만의 밤이다. 잿더미로 만들어 주마!"',
+  9: '2장 적혈굴 · 지하 동굴의 열기가 치솟는다.',
+  10: '붉은 어둠 속에서 멧돼지가 날뛴다.',
+  11: '정예 요괴의 기운이 동굴을 울린다.',
+  12: '지하 샘물 곁, 잠시 숨을 돌려라.',
+  13: '중간 관문. 구미호의 분신들이 앞을 막는다.',
+  14: '용암 열기 속에서 요괴들이 총출동한다.',
+  15: '백면과의 결전 전야. 마지막 정비를 하라.',
+  16: '"부적을 찢은 건 나다. 어디 한번 버텨 보아라!"',
 };
 
 // ===== 조이패드 메뉴 포커스 상태 =====
@@ -705,14 +716,16 @@ function renderWeapons() {
 // 게임 상태
 let state = 'title'; // intro, title, shrine, play, pause, boon, door, end
 let room = 1;
-const MAX_ROOM = 5;
+const MAX_ROOM = 16;
 let hitstop = 0;
 let shake = 0;
 let time = 0;
 let comboCount = 0;
 let comboDecay = 0;
 let runSouls = 0;
+let runCoins = 0;
 let bannerTimer = 0;
+let currentChapter = 1;
 
 // 신령의 은혜 데이터 (일반 5종 + 듀오 합성 3종)
 const BOONS = [
@@ -735,6 +748,7 @@ let currentDoorChoices = [];
 let selectedDoorIdx = 0;
 let bonusBoon = false;
 let menuAt = -Infinity;
+const isBoss = e => e.type === 'boss' || e.type === 'fox_boss';
 const menuLocked = (ms = 400) => performance.now() - menuAt < ms;
 
 // 플레이어
@@ -924,7 +938,7 @@ const LANTERN_SPOTS = {
 
 function spawnPillars(r) {
   pillars = [];
-  const coords = (r === 5)
+  const coords = (r === 8 || r === 16)
     ? [[-290, -170], [290, -170], [-290, 170], [290, 170]]
     : [[-260, -130], [260, -130], [-260, 130], [260, 130]];
   for (const [px, py] of coords) {
@@ -947,6 +961,7 @@ function resolvePillarCollision(ent) {
 
 function spawnRoom(r) {
   room = r;
+  currentChapter = r <= 8 ? 1 : 2;
   enemies = [];
   projectiles = [];
   slashes = [];
@@ -959,6 +974,7 @@ function spawnRoom(r) {
   document.getElementById('weapon-label').textContent = currentWeapon().name.split(' ')[0];
   const bossHud = document.getElementById('boss-hud');
 
+
   if (r === 1) {
     bossHud.style.display = 'none';
     for (let i = 0; i < 4; i++) spawnEnemy('yacha', (i % 2 ? 1 : -1) * 380, (i < 2 ? -1 : 1) * 210);
@@ -968,28 +984,71 @@ function spawnRoom(r) {
     for (let i = 0; i < 4; i++) spawnEnemy('yacha', Math.cos(i * 1.55) * 410, Math.sin(i * 1.55) * 250);
     for (const [lx, ly] of LANTERN_SPOTS[2]) spawnEnemy('lantern', lx, ly);
     spawnEnemy('eye', 0, -320);
-  } else if (r === 3) {
+  } else if (r === 3 || r === 11) {
     bossHud.style.display = 'none';
-    for (let i = 0; i < 4; i++) spawnEnemy('yacha', Math.cos(i * 1.55) * 440, Math.sin(i * 1.55) * 260);
-    spawnEnemy('jangseung', -380, 0);
-    spawnEnemy('jangseung', 380, 0);
+    const hm = r === 11 ? 1.6 : 1.35;
+    for (let i = 0; i < 5; i++) spawnEnemy('yacha', Math.cos(i * 1.25) * 440, Math.sin(i * 1.25) * 250, hm);
+    spawnEnemy(r === 11 ? 'boar' : 'jangseung', -360, -80, hm);
+    spawnEnemy(r === 11 ? 'foxclone' : 'jangseung', 360, -80, hm);
+    spawnEnemy('eye', 0, -320, hm);
+  } else if (r === 4 || r === 7 || r === 12 || r === 15) {
+    bossHud.style.display = 'none';
+    document.getElementById('phase-banner').style.display = 'none'; bannerTimer = 0;
+    if (r === 4 || r === 12) openRestScreen();
+    else openShopScreen();
+    return;
+  } else if (r === 5) {
+    bossHud.style.display = 'none';
+    spawnEnemy('jangseung', -320, -100, 1.3);
+    spawnEnemy('jangseung', 320, -100, 1.3);
     for (const [lx, ly] of LANTERN_SPOTS[3]) spawnEnemy('lantern', lx, ly);
-    spawnEnemy('eye', 0, -320);
-  } else if (r === 4) {
+    spawnEnemy('eye', 0, -320, 1.15);
+  } else if (r === 6) {
     bossHud.style.display = 'none';
     for (let i = 0; i < 4; i++) spawnEnemy('yacha', (i % 2 ? 1 : -1) * 440, (i < 2 ? -1 : 1) * 230, 1.2);
     spawnEnemy('jangseung', 0, -280, 1.2);
     for (const [lx, ly] of LANTERN_SPOTS[4]) spawnEnemy('lantern', lx, ly);
     spawnEnemy('eye', -370, -290, 1.2);
     spawnEnemy('eye', 370, -290, 1.2);
-  } else {
+  } else if (r === 8) {
     bossHud.style.display = 'block';
     document.getElementById('boss-name').textContent = '대왕 도깨비 · 흑철';
     spawnEnemy('boss', 0, -250);
     document.getElementById('boss-fill').style.width = '100%';
     sfx.boss();
+  } else if (r === 9) {
+    bossHud.style.display = 'none';
+    for (let i = 0; i < 3; i++) spawnEnemy('boar', (i - 1) * 320, -240, 1.15);
+    spawnEnemy('yacha', -420, 160, 1.3);
+    spawnEnemy('yacha', 420, 160, 1.3);
+  } else if (r === 10) {
+    bossHud.style.display = 'none';
+    spawnEnemy('boar', -380, -180, 1.25);
+    spawnEnemy('boar', 380, -180, 1.25);
+    spawnEnemy('foxclone', 0, -300, 1.2);
+    spawnEnemy('eye', -340, 220, 1.25);
+    spawnEnemy('eye', 340, 220, 1.25);
+  } else if (r === 13) {
+    bossHud.style.display = 'none';
+    spawnEnemy('foxclone', -360, -200, 1.35);
+    spawnEnemy('foxclone', 360, -200, 1.35);
+    spawnEnemy('foxclone', 0, -300, 1.35);
+    spawnEnemy('boar', 0, 220, 1.3);
+  } else if (r === 14) {
+    bossHud.style.display = 'none';
+    spawnEnemy('jangseung', -300, -180, 1.35);
+    spawnEnemy('jangseung', 300, -180, 1.35);
+    spawnEnemy('boar', 0, -300, 1.35);
+    spawnEnemy('foxclone', -420, 120, 1.3);
+    spawnEnemy('foxclone', 420, 120, 1.3);
+  } else {
+    bossHud.style.display = 'block';
+    document.getElementById('boss-name').textContent = '구미호 · 백면';
+    spawnEnemy('fox_boss', 0, -250);
+    document.getElementById('boss-fill').style.width = '100%';
+    sfx.boss();
   }
-  if (ROOM_LINES[r]) showBanner(ROOM_LINES[r], r === 5 ? 2.2 : 1.8);
+  if (ROOM_LINES[r]) showBanner(ROOM_LINES[r], (r === 8 || r === 16) ? 2.2 : 1.8);
 }
 
 function spawnEnemy(type, x, y, hpMult = 1) {
@@ -1006,6 +1065,14 @@ function spawnEnemy(type, x, y, hpMult = 1) {
   } else if (type === 'jangseung') {
     const hp = Math.round(220 * hpMult);
     enemies.push({ type, x, y, r: 22, hp, maxHp: hp, speed: 68, cd: 1.2, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 12 });
+  } else if (type === 'boar') {
+    const hp = Math.round(135 * hpMult);
+    enemies.push({ type, x, y, r: 21, hp, maxHp: hp, speed: 120, cd: 1.8, dashT: 0, windT: 0, dashAng: 0, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 11 });
+  } else if (type === 'foxclone') {
+    const hp = Math.round(78 * hpMult);
+    enemies.push({ type, x, y, r: 16, hp, maxHp: hp, speed: 118, cd: 1.6, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 10 });
+  } else if (type === 'fox_boss') {
+    enemies.push({ type, x, y, r: 34, hp: 2200, maxHp: 2200, speed: 96, cd: 1.25, pattern: 0, phase: 1, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 90 });
   } else {
     enemies.push({ type, x, y, r: 36, hp: 1500, maxHp: 1500, speed: 82, cd: 1.3, pattern: 0, phase: 1, burn: 0, slow: 0, mark: 0, hurt: 0, stun: 0, burnKill: false, souls: 50 });
   }
@@ -1164,7 +1231,7 @@ function damageEnemy(e, dmg, ang, kb, canDetonate = false) {
   e.hp -= finalDmg;
   e.hurt = 0.12;
   e.burnKill = false;
-  if (e.type !== 'boss') {
+  if (!isBoss(e)) {
     const kbMult = e.type === 'jangseung' ? 0.4 : 1;
     e.x += Math.cos(ang) * kb * kbMult;
     e.y += Math.sin(ang) * kb * kbMult;
@@ -1186,7 +1253,7 @@ function damageEnemy(e, dmg, ang, kb, canDetonate = false) {
         const isDuoHit = hasDuoLI && o.slow > 0;
         const hitD = isDuoHit ? ld * 2 : ld;
         o.hp -= hitD; o.hurt = 0.1;
-        if (isDuoHit && o.type !== 'boss') o.stun = 0.5;
+        if (isDuoHit && !isBoss(o)) o.stun = 0.5;
         floats.push({ x: o.x, y: o.y - o.r, text: isDuoHit ? `⚡${hitD}` : String(hitD), life: 0.45, color: isDuoHit ? '#a5b4fc' : '#60a5fa' });
         spawnParticle(o.x, o.y, isDuoHit ? '#a5b4fc' : '#60a5fa', 3);
         struck = true;
@@ -1266,12 +1333,46 @@ function pickBoon(id) {
   document.getElementById('boon-screen').style.display = 'none';
   const toDoor = room < MAX_ROOM - 1 && !bonusBoon;
   bonusBoon = false;
-  if (toDoor) openDoorScreen();
+  // 휴식(4·12)과 상점(7·15)은 spawnRoom에서 화면을 연다. 여기서도 열면 보상을 두 번 받는다
+  if (toDoor && ![4, 7, 12, 15].includes(room + 1)) openDoorScreen();
   else { state = 'play'; spawnRoom(room + 1); }
 }
 
+function openRestScreen() {
+  state = 'door';
+  document.getElementById('door-title').textContent = '낡은 사당';
+  menuAt = performance.now();
+  currentDoorChoices = [
+    { id: 'rest_heal', icon: '🍵', god: '휴식 사당', color: '#34d399', name: '체력 50% 회복', desc: '최대 체력의 50%를 회복하고 다음 방으로 이동합니다.' },
+    { id: 'rest_maxhp', icon: '🛡️', god: '휴식 사당', color: '#60a5fa', name: '최대 체력 +30', desc: '최대 체력이 30 오르고 30 회복합니다.' },
+    { id: 'boon', icon: '✨', god: '휴식 사당', color: '#fde047', name: '추가 은혜', desc: '신령의 은혜를 한 번 더 선택합니다.' },
+  ];
+  selectedDoorIdx = 0;
+  document.getElementById('door-sub').textContent = `${room}번 방 · ${ROOM_LINES[room]}`;
+  renderDoors();
+  document.getElementById('door-screen').style.display = 'flex';
+}
+
+
+function openShopScreen() {
+  state = 'door';
+  document.getElementById('door-title').textContent = '결전 전야 상점';
+  menuAt = performance.now();
+  currentDoorChoices = [
+    { id: 'shop_heal', icon: '🍵', god: `상점 · 보유 엽전 ${runCoins}`, color: '#34d399', name: '약초 (엽전 20)', desc: '체력을 50 회복합니다. (부족하면 20 회복)' },
+    { id: 'shop_maxhp', icon: '🛡️', god: `상점 · 보유 엽전 ${runCoins}`, color: '#60a5fa', name: '부적 주머니 (엽전 30)', desc: '최대 체력 +30 및 30 회복. (부족하면 통과)' },
+    { id: 'shop_boon', icon: '✨', god: `상점 · 보유 엽전 ${runCoins}`, color: '#fde047', name: '신령의 부적 (엽전 40)', desc: '추가 은혜 선택. (부족하면 무료 회복 25)' },
+  ];
+  selectedDoorIdx = 0;
+  document.getElementById('door-sub').textContent = `${room}번 방 · ${ROOM_LINES[room]} (하나만 고를 수 있습니다)`;
+  renderDoors();
+  document.getElementById('door-screen').style.display = 'flex';
+}
+
+
 function openDoorScreen() {
   state = 'door';
+  document.getElementById('door-title').textContent = '다음 방의 문';
   menuAt = performance.now();
   currentDoorChoices = [
     { id: 'heal', icon: '🍵', god: '약초의 문', color: '#34d399', name: '체력 회복', desc: '체력을 35 회복하고 다음 방으로 이동합니다.' },
@@ -1305,6 +1406,22 @@ function pickDoor(id) {
   } else if (id === 'maxhp') {
     player.maxHp += 25; player.hp = Math.min(player.maxHp, player.hp + 25);
     sfx.boon(); state = 'play'; spawnRoom(room + 1);
+  } else if (id === 'rest_heal') {
+    player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.5));
+    sfx.boon(); state = 'play'; spawnRoom(room + 1);
+  } else if (id === 'rest_maxhp') {
+    player.maxHp += 30; player.hp = Math.min(player.maxHp, player.hp + 30);
+    sfx.boon(); state = 'play'; spawnRoom(room + 1);
+  } else if (id === 'shop_heal') {
+    if (runCoins >= 20) { runCoins -= 20; player.hp = Math.min(player.maxHp, player.hp + 50); }
+    else player.hp = Math.min(player.maxHp, player.hp + 20);
+    sfx.boon(); state = 'play'; spawnRoom(room + 1);
+  } else if (id === 'shop_maxhp') {
+    if (runCoins >= 30) { runCoins -= 30; player.maxHp += 30; player.hp = Math.min(player.maxHp, player.hp + 30); }
+    sfx.boon(); state = 'play'; spawnRoom(room + 1);
+  } else if (id === 'shop_boon') {
+    if (runCoins >= 40) { runCoins -= 40; bonusBoon = true; openBoonScreen(); }
+    else { player.hp = Math.min(player.maxHp, player.hp + 25); sfx.boon(); state = 'play'; spawnRoom(room + 1); }
   } else {
     bonusBoon = true;
     openBoonScreen();
@@ -1317,9 +1434,9 @@ function endGame(win) {
   menuAt = performance.now();
   endFocus = 0;
   if (win) sfx.win();
-  document.getElementById('end-title').textContent = win ? '대왕 도깨비 토벌 완료!' : '혼백이 흩어졌습니다...';
+  document.getElementById('end-title').textContent = win ? '구미호 · 백면 토벌 완료!' : '혼백이 흩어졌습니다...';
   document.getElementById('end-desc').textContent = win
-    ? `"나를 가둬도… 밤은 다시 온다." · ${currentWeapon().name}으로 5방 돌파! 획득 혼불: +${runSouls}`
+    ? `${currentWeapon().name} · ${MAX_ROOM}방 돌파! 획득 혼불: +${runSouls}`
     : `${room}번째 방에서 쓰러졌습니다. 스승의 불씨가 사당에서 기다립니다. (획득 혼불: +${runSouls})`;
   document.getElementById('end-screen').style.display = 'flex';
   updateEndFocus();
@@ -1336,7 +1453,8 @@ function resetGame() {
   player.dashTime = player.invuln = player.comboTimer = player.combo = player.hurtFlash = 0;
   player.afterimages = [];
   fireZones = [];
-  hitstop = shake = comboCount = comboDecay = runSouls = bannerTimer = 0;
+  hitstop = shake = comboCount = comboDecay = runSouls = runCoins = bannerTimer = 0;
+  currentChapter = 1;
   document.getElementById('phase-banner').style.display = 'none';
   player.boons.clear();
   bonusBoon = false;
@@ -1596,7 +1714,8 @@ function update(dt, padMove) {
     if (e.hp <= 0) {
       const soulMult = 1 + (meta.upg.soul || 0) * 0.15;
       const gain = Math.round((e.souls || 5) * soulMult);
-      meta.souls += gain; runSouls += gain;
+      const coinGain = Math.max(2, Math.round(gain * 0.7));
+      meta.souls += gain; runSouls += gain; runCoins += coinGain;
       saveMeta();
       floats.push({ x: e.x, y: e.y - 6, text: `+${gain}👻`, life: 0.7, color: '#7dd3fc' });
 
@@ -1620,6 +1739,7 @@ function update(dt, padMove) {
       if (e.burnKill && boonLv('duo_fire_blood') > 0) heal += 8; // 업화의 피: 흡혈에 더해 추가 회복
       if (heal > 0) player.hp = Math.min(player.maxHp, player.hp + heal);
       for (let k = 0; k < 12; k++) spawnParticle(e.x, e.y, '#fbbf24', 4);
+      if (isBoss(e)) document.getElementById('boss-fill').style.width = '0%';
       enemies.splice(i, 1);
       continue;
     }
@@ -1654,6 +1774,64 @@ function update(dt, padMove) {
           continue;
         }
       }
+    } else if (e.type === 'boar') {
+      if (e.windT > 0) { // 0.4초 멈춰 예고한 뒤 돌진
+        e.windT -= dt;
+        if (e.windT <= 0) e.dashT = 0.45;
+      } else if (e.dashT > 0) {
+        e.dashT -= dt;
+        e.x += Math.cos(e.dashAng) * 320 * sMult * dt;
+        e.y += Math.sin(e.dashAng) * 320 * sMult * dt;
+        if (d < e.r + player.r + 4) damagePlayer(18);
+      } else {
+        e.x += (dx / d) * e.speed * sMult * dt;
+        e.y += (dy / d) * e.speed * sMult * dt;
+        if (e.cd <= 0 && d < 360) {
+          e.dashAng = Math.atan2(dy, dx);
+          e.windT = 0.4;
+          e.cd = 2.4;
+        }
+      }
+    } else if (e.type === 'foxclone') {
+      if (d > 75) { e.x += (dx / d) * e.speed * sMult * dt; e.y += (dy / d) * e.speed * sMult * dt; }
+      if (e.cd <= 0) {
+        const a = Math.atan2(dy, dx);
+        if (d < 220) {
+          e.x = player.x - Math.cos(a) * 70; e.y = player.y - Math.sin(a) * 70;
+          telegraphs.push({ x: player.x, y: player.y, r: 44, t: 0.5, maxT: 0.5, dmg: 15 });
+        } else {
+          projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 255, vy: Math.sin(a) * 255, r: 7, dmg: 12, life: 2.2, color: '#f472b6' });
+        }
+        e.cd = 2.1;
+      }
+    } else if (e.type === 'fox_boss') {
+      if (e.phase === 1 && e.hp <= e.maxHp * 0.5) {
+        e.phase = 2; e.speed = 115; sfx.boss(); shake = 14;
+        showBanner('"내 아홉 꼬리의 환술을 뚫어 보아라!" (2페이즈)', 2.0);
+        document.getElementById('boss-name').textContent = '구미호 · 백면 (각성)';
+        spawnEnemy('foxclone', e.x - 120, e.y);
+        spawnEnemy('foxclone', e.x + 120, e.y);
+      }
+      if (d > 140) { e.x += (dx / d) * e.speed * sMult * dt; e.y += (dy / d) * e.speed * sMult * dt; }
+      if (e.cd <= 0) {
+        e.pattern = (e.pattern + 1) % 3;
+        if (e.pattern === 0) {
+          const cnt = e.phase === 2 ? 14 : 9;
+          for (let k = 0; k < cnt; k++) {
+            const a = (k / cnt) * Math.PI * 2 + time;
+            projectiles.push({ from: 'enemy', x: e.x, y: e.y, vx: Math.cos(a) * 235, vy: Math.sin(a) * 235, r: 8, dmg: 14, life: 2.8, color: '#f472b6' });
+          }
+        } else if (e.pattern === 1) {
+          telegraphs.push({ x: player.x, y: player.y, r: 68, t: 0.6, maxT: 0.6, dmg: 20 });
+          if (e.phase === 2) telegraphs.push({ x: player.x + 90, y: player.y, r: 58, t: 0.72, maxT: 0.72, dmg: 16 });
+        } else {
+          if (enemies.filter(en => en.type === 'foxclone').length < (e.phase === 2 ? 3 : 2)) {
+            spawnEnemy('foxclone', e.x + (Math.random() > 0.5 ? 110 : -110), e.y + 40);
+          }
+        }
+        e.cd = e.phase === 2 ? 1.35 : 1.75;
+      }
+      document.getElementById('boss-fill').style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
     } else if (e.type === 'eye') {
       if (d < 160) { e.x -= (dx / d) * e.speed * dt; e.y -= (dy / d) * e.speed * dt; }
       else if (d > 260) { e.x += (dx / d) * e.speed * dt; e.y += (dy / d) * e.speed * dt; }
@@ -1857,6 +2035,28 @@ function drawEnemy(e) {
     ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.fillStyle = '#7f1d1d';
     ctx.fillRect(-6, -4, 4, 4); ctx.fillRect(2, -4, 4, 4);
+  } else if (e.type === 'boar') {
+    if (e.windT > 0) { // 돌진 경로 예고
+      ctx.save();
+      ctx.rotate(e.dashAng);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.22)'; ctx.strokeStyle = 'rgba(252, 165, 165, 0.85)'; ctx.lineWidth = 2;
+      ctx.fillRect(0, -e.r, 144 + e.r, e.r * 2); ctx.strokeRect(0, -e.r, 144 + e.r, e.r * 2);
+      ctx.restore();
+    }
+    ctx.fillStyle = hitColor || (e.slow > 0 ? '#0e7490' : '#b45309');
+    ctx.beginPath(); ctx.arc(0, 0, e.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = e.mark > 0 ? '#f0abfc' : '#f97316'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath(); ctx.moveTo(-12, 8); ctx.lineTo(-22, 16); ctx.lineTo(-6, 12); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(12, 8); ctx.lineTo(22, 16); ctx.lineTo(6, 12); ctx.fill();
+  } else if (e.type === 'foxclone' || e.type === 'fox_boss') {
+    const isB = e.type === 'fox_boss';
+    ctx.fillStyle = hitColor || (isB ? '#be185d' : '#f472b6');
+    ctx.beginPath(); ctx.arc(0, 0, e.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = e.mark > 0 ? '#f0abfc' : '#fce7f3'; ctx.lineWidth = isB ? 4 : 2; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.moveTo(-e.r * 0.6, -e.r * 0.5); ctx.lineTo(-e.r * 0.9, -e.r * 1.25); ctx.lineTo(-e.r * 0.15, -e.r * 0.7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(e.r * 0.6, -e.r * 0.5); ctx.lineTo(e.r * 0.9, -e.r * 1.25); ctx.lineTo(e.r * 0.15, -e.r * 0.7); ctx.fill();
   } else if (e.type === 'eye') {
     ctx.fillStyle = hitColor || (e.slow > 0 ? '#06b6d4' : '#6d28d9');
     ctx.beginPath(); ctx.arc(0, 0, e.r, 0, Math.PI * 2); ctx.fill();
@@ -1889,7 +2089,7 @@ function drawEnemy(e) {
   }
   ctx.restore();
 
-  if (e.type !== 'boss') {
+  if (!isBoss(e)) {
     ctx.fillStyle = '#200d14';
     ctx.fillRect(e.x - 18, e.y - e.r - 12, 36, 5);
     ctx.fillStyle = e.type === 'jangseung' ? '#94a3b8' : '#ef4444';
@@ -1906,7 +2106,7 @@ function drawOffscreenArrows() {
     const sx = (e.x - camX) * viewScale + W / 2, sy = (e.y - camY) * viewScale + H / 2;
     const m = e.r * viewScale * 0.5;
     if (sx > -m && sx < W + m && sy > -m && sy < H + m) continue;
-    const boss = e.type === 'boss', s = boss ? 15 : 9;
+    const boss = isBoss(e), s = boss ? 15 : 9;
     ctx.save();
     ctx.translate(Math.max(L, Math.min(R, sx)), Math.max(T, Math.min(B, sy)));
     ctx.rotate(Math.atan2(sy - py, sx - px));
@@ -1930,10 +2130,10 @@ function draw() {
   ctx.scale(viewScale, viewScale);
   ctx.translate(-camX, -camY);
 
-  // 폐사찰 석조 바닥 (1320 x 840)
+  // 구역별 바닥 색감 (1장 백운사 먹빛, 2장 적혈굴 적갈색)
   const hw = ARENA_W / 2, hh = ARENA_H / 2;
-  ctx.fillStyle = '#191724';
-  ctx.strokeStyle = '#4c385e';
+  ctx.fillStyle = currentChapter === 2 ? '#241418' : '#191724';
+  ctx.strokeStyle = currentChapter === 2 ? '#7c2d12' : '#4c385e';
   ctx.lineWidth = 8;
   ctx.fillRect(-hw, -hh, ARENA_W, ARENA_H);
   ctx.strokeRect(-hw, -hh, ARENA_W, ARENA_H);
