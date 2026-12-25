@@ -760,7 +760,7 @@ const player = {
   specCd: 0,
   dashCharges: 1, maxDashCharges: 1, dashRecharge: 0,
   dashTime: 0, dashDx: 0, dashDy: 0,
-  talCd: 0, invuln: 0, hurtFlash: 0,
+  talCd: 0, invuln: 0, hurtFlash: 0, poseT: 0, moving: false, face: 1,
   revivesLeft: 0,
   boons: new Map(),
   afterimages: []
@@ -1110,6 +1110,7 @@ function doAttack() {
   player.comboTimer = 0.72;
   const idx = player.combo - 1;
   player.atkCd = w.cd[idx] * spdBonus;
+  player.poseT = 0.24;
 
   const ang = inputMode === 'kbm' ? mouseAimAngle() : autoAimAngle(player.angle);
   player.angle = ang;
@@ -1155,6 +1156,7 @@ function doSpecial() {
   const windLv = boonLv('wind');
   const atkMult = 1 + (meta.upg.atk || 0) * 0.08;
   player.specCd = w.specCd / (1 + windLv * 0.1);
+  player.poseT = 0.3;
   slashes.push({ x: player.x, y: player.y, ang: 0, r: w.specRange, arc: Math.PI * 2, life: 0.27, maxLife: 0.27, color: w.color, isSpear: false });
   sfx.special();
   let hitAny = false;
@@ -1450,7 +1452,7 @@ function resetGame() {
   player.dashRecharge = 0;
   player.revivesLeft = meta.upg.revive || 0;
   player.atkCd = player.specCd = player.talCd = 0;
-  player.dashTime = player.invuln = player.comboTimer = player.combo = player.hurtFlash = 0;
+  player.dashTime = player.invuln = player.comboTimer = player.combo = player.hurtFlash = player.poseT = 0;
   player.afterimages = [];
   fireZones = [];
   hitstop = shake = comboCount = comboDecay = runSouls = runCoins = bannerTimer = 0;
@@ -1609,6 +1611,7 @@ function update(dt, padMove) {
   player.comboTimer = Math.max(0, player.comboTimer - dt);
   player.invuln = Math.max(0, player.invuln - dt);
   player.hurtFlash = Math.max(0, player.hurtFlash - dt);
+  player.poseT = Math.max(0, player.poseT - dt);
   shake = Math.max(0, shake - dt * 28);
   if (comboDecay > 0) { comboDecay -= dt; if (comboDecay <= 0) comboCount = 0; }
   if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) document.getElementById('phase-banner').style.display = 'none'; }
@@ -1648,6 +1651,7 @@ function update(dt, padMove) {
   } else {
     player.x += mx * spd * dt;
     player.y += my * spd * dt;
+    player.moving = !!(mx || my);
     if (mx || my) player.angle = Math.atan2(my, mx);
   }
   player.afterimages = player.afterimages.filter(a => (a.life -= dt) > 0);
@@ -1957,7 +1961,110 @@ function update(dt, padMove) {
   }
 }
 
+// ── 스프라이트 ── 원본은 모두 오른쪽 아래를 봄. ax, ay = 발밑 기준점(이미지 비율), h = 게임 안 높이
+const SPRITES = {
+  hero_idle:   { ax: 0.66, ay: 0.92, h: 84 },
+  hero_run:    { ax: 0.55, ay: 0.97, h: 71 },
+  hero_attack: { ax: 0.52, ay: 0.93, h: 70 },
+  hero_hit:    { ax: 0.68, ay: 0.95, h: 70 },
+  yacha:       { ax: 0.58, ay: 0.91, h: 70 },
+  jangseung:   { ax: 0.50, ay: 0.95, h: 98 },
+  heukcheol:   { ax: 0.45, ay: 0.90, h: 176 },
+};
+const TINTS = { hit: ['#ffffff', 0.85], hurt: ['#ef4444', 0.5], slow: ['#06b6d4', 0.45], ghost: ['#60a5fa', 0.8], rage: ['#dc2626', 0.28] };
+for (const id in SPRITES) {
+  const s = SPRITES[id];
+  s.tint = {};
+  s.img = new Image();
+  s.img.onload = () => { s.ready = true; };
+  s.img.src = `./assets/${id}.webp`;
+}
+// 색을 입힌 버전은 처음 쓸 때 한 번만 만들어 재사용
+function spriteImage(s, tint) {
+  if (!tint) return s.img;
+  if (!s.tint[tint]) {
+    const c = document.createElement('canvas');
+    c.width = s.img.naturalWidth; c.height = s.img.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(s.img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.globalAlpha = TINTS[tint][1]; g.fillStyle = TINTS[tint][0];
+    g.fillRect(0, 0, c.width, c.height);
+    s.tint[tint] = c;
+  }
+  return s.tint[tint];
+}
+// 현재 좌표(발밑)에 그린다. face: 1 오른쪽, -1 왼쪽
+function drawSprite(id, face, tint, bob = 0, tilt = 0, stretch = 1) {
+  const s = SPRITES[id], h = s.h * stretch, w = s.h * s.img.naturalWidth / s.img.naturalHeight;
+  ctx.save();
+  ctx.scale(face, 1);
+  ctx.rotate(tilt);
+  ctx.drawImage(spriteImage(s, tint), -w * s.ax, -h * s.ay - bob, w, h);
+  ctx.restore();
+}
+const heroReady = () => SPRITES.hero_idle.ready && SPRITES.hero_run.ready && SPRITES.hero_attack.ready && SPRITES.hero_hit.ready;
+const ENEMY_SPRITE = { yacha: 'yacha', jangseung: 'jangseung', boss: 'heukcheol' };
+
+function drawWeapon(ang) {
+  const w = currentWeapon();
+  ctx.save();
+  ctx.translate(0, -26);
+  ctx.scale(1, 0.8); // 쿼터뷰에 맞춰 살짝 눕힘
+  ctx.rotate(ang);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const line = (x1, x2, wd, col) => {
+    ctx.strokeStyle = '#0d0c12'; ctx.lineWidth = wd + 3; ctx.beginPath(); ctx.moveTo(x1, 0); ctx.lineTo(x2, 0); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.stroke();
+  };
+  const blade = pts => {
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+    ctx.fillStyle = '#e2e8f0'; ctx.fill(); ctx.strokeStyle = '#0d0c12'; ctx.lineWidth = 1.8; ctx.stroke();
+  };
+  if (w.id === 'spear') {
+    line(4, 54, 2.5, '#7c4a2a'); blade([[52, -4], [70, 0], [52, 4]]);
+    line(48, 50, 4, w.color);
+  } else if (w.id === 'axe') {
+    line(10, 44, 3, '#7c4a2a'); blade([[34, -3], [32, -14], [48, -12], [50, 0], [44, 3]]);
+    line(28, 29, 4, w.color);
+  } else {
+    line(12, 22, 3, '#7f1d1d'); blade([[24, -2.6], [50, -3], [58, 1], [24, 2.6]]);
+    line(23, 23.5, 5, w.color);
+  }
+  ctx.restore();
+}
+
+function drawHero(x, y, ang, alpha, isGhost) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  if (Math.abs(Math.cos(ang)) > 0.2) player.face = Math.cos(ang) > 0 ? 1 : -1;
+  const dashing = isGhost || player.dashTime > 0;
+  if (!isGhost) {
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath(); ctx.ellipse(0, 12, 23, 9, 0, 0, Math.PI * 2); ctx.fill();
+    const total = player.maxDashCharges;
+    for (let i = 0; i < total; i++) {
+      ctx.fillStyle = i < player.dashCharges ? '#7dd3fc' : 'rgba(148, 163, 184, 0.35)';
+      ctx.beginPath(); ctx.arc((i - (total - 1) / 2) * 12, 27, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  let id = 'hero_idle', bob = 0, tilt = 0, stretch = 1;
+  if (!isGhost && player.hurtFlash > 0) id = 'hero_hit';
+  else if (!dashing && player.poseT > 0) id = 'hero_attack';
+  else if (dashing) { id = 'hero_run'; tilt = 0.1; }
+  else if (player.moving) { id = 'hero_run'; bob = Math.abs(Math.sin(time * 11)) * 5; tilt = Math.sin(time * 11) * 0.045; }
+  else stretch = 1 + Math.sin(time * 2.6) * 0.012;
+  const behind = Math.sin(ang) < -0.25; // 위를 겨누면 무기를 몸 뒤에
+  ctx.translate(0, 12);
+  if (!isGhost && behind) drawWeapon(ang);
+  drawSprite(id, player.face, isGhost ? 'ghost' : (player.hurtFlash > 0 ? 'hurt' : null), bob, tilt, stretch);
+  if (!isGhost && !behind) drawWeapon(ang);
+  ctx.restore();
+}
+
 function drawPlayer(x, y, ang, alpha = 1, isGhost = false) {
+  if (heroReady()) { drawHero(x, y, ang, alpha, isGhost); return; }
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
@@ -2004,7 +2111,25 @@ function drawEnemy(e) {
   ctx.beginPath(); ctx.ellipse(0, e.r * 0.72, e.r * 0.95, e.r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
 
   const hitColor = e.hurt > 0 ? '#ffffff' : null;
-  if (e.type === 'yacha') {
+  const sp = SPRITES[ENEMY_SPRITE[e.type]];
+  const useSprite = !!(sp && sp.ready);
+  // 표시(체력바, 낙인, 화상, 기절)를 그릴 머리 높이
+  const top = useSprite ? sp.h * sp.ay - e.r * 0.72 : e.r;
+  if (useSprite) {
+    const dx = player.x - e.x;
+    if (Math.abs(dx) > 12 || !e.face) e.face = dx >= 0 ? 1 : -1;
+    const wood = e.type === 'jangseung', rate = wood ? 7 : e.type === 'boss' ? 6 : 10, ph = time * rate + e.maxHp;
+    const still = e.stun > 0;
+    ctx.save();
+    ctx.translate(0, e.r * 0.72);
+    if (e.mark > 0) {
+      ctx.strokeStyle = '#f0abfc'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(0, 0, e.r * 1.2, e.r * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    drawSprite(ENEMY_SPRITE[e.type], e.face, hitColor ? 'hit' : e.slow > 0 ? 'slow' : e.phase === 2 ? 'rage' : null,
+      still ? 0 : Math.abs(Math.sin(ph)) * (wood ? 6 : 3), still ? 0 : Math.sin(ph) * (wood ? 0.07 : 0.025));
+    ctx.restore();
+  } else if (e.type === 'yacha') {
     ctx.fillStyle = hitColor || (e.slow > 0 ? '#0891b2' : '#dc2626');
     ctx.beginPath(); ctx.arc(0, 0, e.r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = e.mark > 0 ? '#f0abfc' : '#7f1d1d'; ctx.lineWidth = 2; ctx.stroke();
@@ -2077,23 +2202,23 @@ function drawEnemy(e) {
   }
   if (e.mark > 0) {
     ctx.fillStyle = '#e879f9';
-    ctx.beginPath(); ctx.arc(0, -e.r - 18, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -top - 18, 4, 0, Math.PI * 2); ctx.fill();
   }
   if (e.burn > 0) {
     ctx.fillStyle = '#fb923c';
-    ctx.beginPath(); ctx.arc(8, -e.r - 4, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(8, -top - 4, 4, 0, Math.PI * 2); ctx.fill();
   }
   if (e.stun > 0) {
     ctx.strokeStyle = '#a5b4fc'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, -e.r - 10, 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -top - 10, 6, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
 
   if (!isBoss(e)) {
     ctx.fillStyle = '#200d14';
-    ctx.fillRect(e.x - 18, e.y - e.r - 12, 36, 5);
+    ctx.fillRect(e.x - 18, e.y - top - 12, 36, 5);
     ctx.fillStyle = e.type === 'jangseung' ? '#94a3b8' : '#ef4444';
-    ctx.fillRect(e.x - 18, e.y - e.r - 12, 36 * Math.max(0, e.hp / e.maxHp), 5);
+    ctx.fillRect(e.x - 18, e.y - top - 12, 36 * Math.max(0, e.hp / e.maxHp), 5);
   }
 }
 
@@ -2149,6 +2274,13 @@ function draw() {
   ctx.beginPath(); ctx.arc(0, 0, 120, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.arc(0, 0, 140, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
+
+  // 주인공 둘레를 비추는 달빛
+  const moon = ctx.createRadialGradient(player.x, player.y, 30, player.x, player.y, 430);
+  moon.addColorStop(0, currentChapter === 2 ? 'rgba(190, 110, 90, 0.26)' : 'rgba(150, 150, 215, 0.27)');
+  moon.addColorStop(1, 'rgba(120, 120, 190, 0)');
+  ctx.fillStyle = moon;
+  ctx.fillRect(Math.max(-hw, player.x - 430), Math.max(-hh, player.y - 430), Math.min(hw, player.x + 430) - Math.max(-hw, player.x - 430), Math.min(hh, player.y + 430) - Math.max(-hh, player.y - 430));
 
   // 모서리 붉은 등불
   const lanterns = [[-hw + 24, -hh + 24], [hw - 24, -hh + 24], [-hw + 24, hh - 24], [hw - 24, hh - 24]];
@@ -2218,8 +2350,14 @@ function draw() {
     ctx.restore();
   }
 
-  for (const e of enemies) drawEnemy(e);
-  drawPlayer(player.x, player.y, player.angle, player.invuln > 0 ? 0.72 : 1, false);
+  // 아래쪽(가까운) 인물이 위에 오도록 y 순서로 그림
+  let heroDrawn = false;
+  const drawMe = () => { heroDrawn = true; drawPlayer(player.x, player.y, player.angle, player.invuln > 0 ? 0.72 : 1, false); };
+  for (const e of [...enemies].sort((a, b) => a.y - b.y)) {
+    if (!heroDrawn && e.y > player.y) drawMe();
+    drawEnemy(e);
+  }
+  if (!heroDrawn) drawMe();
 
   for (const p of projectiles) {
     ctx.fillStyle = p.color;
