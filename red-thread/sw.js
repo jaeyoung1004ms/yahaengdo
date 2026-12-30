@@ -1,5 +1,5 @@
 // 한 번 열면 전부 기기에 담아 둔다
-const V = 'red-thread-ef29569d85', FILES = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const V = 'red-thread-b0d48fb87b', FILES = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('red-thread-') && n !== V).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 const keep = async (req, key) => { const r = await fetch(req, { cache: 'no-cache' }); if (r.ok) await (await caches.open(V)).put(key, r.clone()); return r; };
